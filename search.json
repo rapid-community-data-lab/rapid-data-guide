@@ -7,234 +7,25 @@
     "text": "Warning\n\n\n\nThis is a development version of the site and is not intended for public use.\n\n\n\n\n\n\n\nPhoto credit: https://nla.gov.au/nla.obj-162853701\n\n\nHansard\n\nExplore the record of what was spoken in the Australian parliament.\nGet started\n\n\n\n\n\n\n\n\nPhoto credit: https://nla.gov.au/nla.obj-138263562\n\n\nReviews and inquiries\n\nExplore public submissions to government reviews and inquiries.\nGet started"
   },
   {
-    "objectID": "hansard/parliamentarians.html",
-    "href": "hansard/parliamentarians.html",
-    "title": "Parliamentarians and parties",
+    "objectID": "inquiries/federal-royal-commissions.html",
+    "href": "inquiries/federal-royal-commissions.html",
+    "title": "Royal Commissions",
     "section": "",
-    "text": "What do we know about the people whose words are recorded in Hansard? The Parliamentary Handbook provides a wealth of information on the make up of the Australian Parliament, including biographical details of all parliamentarians from 1901. The Parliamentary Handbook includes a simple API that you can use to get the data about parliamentarians in machine-readable form.\nWe can slice this data in different ways to gain some understanding of the make up of parliament.",
-    "crumbs": [
-      "Home",
-      "Hansard",
-      "Parliamentarians and parties"
-    ]
+    "text": "Code\nimport textwrap\n\nimport altair as alt\nimport pandas as pd\nThe Australian Parliamentary Handbook includes a searchable list of Royal Commissions with links to their final reports and responses by the government."
   },
   {
-    "objectID": "hansard/parliamentarians.html#gender",
-    "href": "hansard/parliamentarians.html#gender",
-    "title": "Parliamentarians and parties",
-    "section": "Gender",
-    "text": "Gender\nThe data from the Parliamentary Handbook includes a field for Gender. We can aggregate data from this field to generate some overviews.\n\n\nCode\ngender_total = df[\"Gender\"].value_counts().to_frame().reset_index()\ngender_house = df.loc[df[\"ElectedMemberNo\"] &gt; -1][\"Gender\"].value_counts().to_frame().reset_index()\ngender_senate = df.loc[df[\"ElectedSenatorNo\"] &gt; -1][\"Gender\"].value_counts().to_frame().reset_index()\ngender_total\n\n\n\n\n\n\n\n\n\nGender\ncount\n\n\n\n\n0\nMale\n1585\n\n\n1\nFemale\n296\n\n\n\n\n\n\n\n\n\nCode\n# Create the base chart\ngender_base = alt.Chart().encode(\n    theta=alt.Theta(\"count\").stack(True),\n    color=alt.Color(\"Gender\").legend(None),\n    tooltip=[alt.Tooltip(\"count\", title=\"number of parliamentarians\"), alt.Tooltip(\"Gender\", title=\"gender\")]\n).properties(width=\"container\")\n\n# Both houses\ntotal_base = gender_base.properties(data=gender_total)\n# Create the pie segments\ntotal_pie = total_base.mark_arc()\n# Create the text labels\ntotal_text = total_base.mark_text(radius=170, size=12).encode(text=\"Gender:N\")\n# Combine pie and labels\nchart_total = alt.layer(total_pie, total_text, padding=20)\n\n# House of Reps\nhouse_base = gender_base.properties(data=gender_house)\nhouse_pie = house_base.mark_arc(outerRadius=120)\nhouse_text = house_base.mark_text(radius=140, size=12).encode(text=\"Gender:N\")\nchart_house = alt.layer(house_pie, house_text, padding=20)\n\n# Senate\nsenate_base = gender_base.properties(data=gender_senate)\nsenate_pie = senate_base.mark_arc(outerRadius=120)\nsenate_text = senate_base.mark_text(radius=140, size=12).encode(text=\"Gender:N\")\nchart_senate = alt.layer(senate_pie, senate_text, padding=20)\n\n# Need to display all charts together like this for Quarto to lay them out\ndisplay(chart_total, chart_house, chart_senate)\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n(a) Both houses\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n(b) House of Representatives\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n(c) Senate\n\n\n\n\n\n\n\nFigure 1: Number of parliamentarians by gender (1901 – present)\n\n\n\n\nEvery federal election results in a new ‘parliament’, and each parliament is given a consecutive number. So the very first parliamant was number 1. The parliamentarians data includes a list of the parliaments that each member was a part of. We can use this to explore how the gender composition of the parliament has changed over time.\n\n\nCode\n# Explode to create a row for each parliament\ndf_parls = df.explode(\"RepresentedParliaments\", ignore_index=True)\n\nparl_gender_base = alt.Chart().mark_bar().encode(\n    x=alt.X(\"parls:O\").title(\"parliament number\"),\n    y=alt.Y(\"count:Q\").title(\"number of members\").stack(True),\n    color=\"Gender\",\n    tooltip=[alt.Tooltip(\"parls\", title=\"parliament\"), alt.Tooltip(\"Gender\", title=\"gender\"), alt.Tooltip(\"count\", title=\"number of members\")]\n).properties(width=\"container\")\n\nparl_gender = df_parls.value_counts([\"Gender\", \"RepresentedParliaments\"]).to_frame().reset_index()\nparl_gender.columns = [\"Gender\", \"parls\", \"count\"]\nparl_gender_chart = parl_gender_base.properties(data=parl_gender)\n\ndisplay(parl_gender_chart)\n\n\n\n\n\n\n\n\n\n\nFigure 2: Gender breakdown by parliament (both houses combined)\n\n\n\n\nThe aggregated data from the Parliamentary Handbook doesn’t specify which house a member was in during a particular parliament. To find that, we can compare their service details with the dates of each parliament. Once we’ve split the parliaments data into houses, we can chart the gender breakdown by house.\n\n\nCode\n# Load data about parliaments\ndf_parl_dates = pd.read_json(\"https://handbookapi.aph.gov.au/api/StatisticalInformation/Parliaments\", convert_dates=[\"DateElection\", \"DateDissolution\"])\n\ndef is_in_range(dates, parl_num):\n    \"\"\"\n    Checks to see if the supplied date range overlaps with the date range of the specified parliament\n    \"\"\"\n    # Parliament dates\n    date_start, date_end = list(df_parl_dates.iloc[df_parl_dates[\"Number\"] == parl_num][[\"DateElection\", \"DateDissolution\"]].values[0])\n    # Service dates to test for overlap\n    test_dates = [datetime.fromisoformat(d) for d in dates]\n    if pd.notnull(date_end):\n        return date_start &lt;= test_dates[1] and date_end &gt;= test_dates[0]\n    else:\n        return date_start &lt;= test_dates[1] and datetime.now() &gt;= test_dates[0]\n\ndef check_dates(dates, parls):\n    \"\"\"\n    Compares a list of service dates with the dates of the supplied parliaments.\n    Returns a list of parliaments ids that overlap.\n    \"\"\"\n    checked_parls = []\n    for parl_num in parls:\n        for date in dates:\n            if is_in_range(date, parl_num):\n                checked_parls.append(parl_num)\n    return list(set(checked_parls))\n\ndef find_house_parliaments(row):\n    \"\"\"\n    Try to identify which house a member was in for the list of parliaments in the `RepresentedParliaments` field.\n    \"\"\"\n    # Members who only served in one house\n    if len(row[\"MPorSenator\"]) == 1:\n        if row[\"MPorSenator\"][0] == \"Member\":\n            house_parls = row[\"RepresentedParliaments\"]\n            senate_parls = []\n        else:\n            senate_parls = row[\"RepresentedParliaments\"]\n            house_parls = []\n    # Members who served in both houses\n    else:\n        senate_dates = []\n        house_dates = []\n        # Get service records, these don't say what house they relate to\n        services = row[\"PartyParliamentaryService\"]\n        # Get electorate records, these obviously are for Reps only\n        electorates = row[\"ElectorateService\"]\n        elec_dates = [e[\"ServiceStart\"] for e in electorates]\n        # Looks for matches between the dates of service records and elecorate records\n        # If the dates match then the service record relates to Reps,\n        # otherwise it's a Senate record.\n        for service in services:\n            if service[\"DateStart\"] in elec_dates:\n                house_dates.append([service[\"DateStart\"], service[\"DateEnd\"]])\n            else:\n                senate_dates.append([service[\"DateStart\"], service[\"DateEnd\"]])\n        # Get parliaments that overlap with service records\n        house_parls = check_dates(house_dates, row[\"RepresentedParliaments\"])\n        senate_parls = check_dates(senate_dates, row[\"RepresentedParliaments\"])\n        \n    return pd.Series([house_parls, senate_parls])\n\ndf[[\"house_parls\", \"senate_parls\"]] = df.apply(find_house_parliaments, axis=1)\n\ndf_house_parls = df.explode(\"house_parls\", ignore_index=True)\ndf_senate_parls = df.explode(\"senate_parls\", ignore_index=True)\n\nparl_gender_house = df_house_parls.value_counts([\"Gender\", \"house_parls\"]).to_frame().reset_index()\nparl_gender_house.columns = [\"Gender\", \"parls\", \"count\"]\nparl_gender_house_chart = parl_gender_base.properties(data=parl_gender_house, height=200)\n\nparl_gender_senate = df_senate_parls.value_counts([\"Gender\", \"senate_parls\"]).to_frame().reset_index()\nparl_gender_senate.columns = [\"Gender\", \"parls\", \"count\"]\nparl_gender_senate_chart = parl_gender_base.properties(data=parl_gender_senate, height=200)\nparl_gender_senate_chart.encoding.y = parl_gender_senate_chart.encoding.y.scale(domain=(0, 160))\n\ndisplay(parl_gender_house_chart, parl_gender_senate_chart)\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n(a) House of Representatives\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n(b) Senate\n\n\n\n\n\n\n\nFigure 3: Gender breakdown by parliament and house",
-    "crumbs": [
-      "Home",
-      "Hansard",
-      "Parliamentarians and parties"
-    ]
+    "objectID": "inquiries/federal-royal-commissions.html#lengths-of-royal-commissions",
+    "href": "inquiries/federal-royal-commissions.html#lengths-of-royal-commissions",
+    "title": "Royal Commissions",
+    "section": "Lengths of Royal Commissions",
+    "text": "Lengths of Royal Commissions\nUsing the Handbook API you can determine the length of each Royal Commission based on the time elapsed between the Letters Patent establishing the Royal Commission, and the date of its final report.\n\n\nCode\ndf_rc = pd.read_json(\n    \"https://handbookapi.aph.gov.au/api/RoyalCommissions/RoyalCommissions\",\n    convert_dates=[\"DateLettersPatent\", \"DateFinalReportPresented\"],\n)\ndf_rc[\"days\"] = (df_rc[\"DateFinalReportPresented\"] - df_rc[\"DateLettersPatent\"]).dt.days\n# Wrap the text of long RC names for use in chart labels\ndf_rc[\"label\"] = df_rc.apply(\n    lambda x: textwrap.wrap(f\"{x[\"Title\"]} ({x[\"DateLettersPatent\"].year})\", 80), axis=1\n)\n\nslowest = df_rc.sort_values(\"days\", ascending=False)[:10]\nfastest = df_rc.sort_values(\"days\", ascending=True)[:10]\nchart_base = (\n    alt.Chart()\n    .mark_bar()\n    .encode(\n        y=alt.Y(\"label:N\")\n        .axis(labelLimit=0, labelBaseline=\"bottom\")\n        .sort(\"-x\")\n        .title(None),\n        x=alt.X(\"days:Q\")\n        .scale(domain=(0, 1800))\n        .title(\"number of days between letters patent and final report\"),\n        tooltip=[alt.Tooltip(\"label:N\", title=\"name\"), alt.Tooltip(\"days:Q\", format=\",\")]\n    )\n    .properties(width=\"container\", height=alt.Step(30), padding=20)\n)\n\nchart_slowest = chart_base.copy()\nchart_slowest.data = slowest\n\nchart_fastest = chart_base.copy()\nchart_fastest.data = fastest\ndisplay(chart_slowest, chart_fastest)\n\n\n\n\n\n\n\n\n\n\n\n\n\n(a) Ten slowest\n\n\n\n\n\n\n\n\n\n\n\n\n(b) Ten fastest\n\n\n\n\n\nFigure 1: Time taken by Royal Commissions"
   },
   {
-    "objectID": "hansard/parliamentarians.html#age",
-    "href": "hansard/parliamentarians.html#age",
-    "title": "Parliamentarians and parties",
-    "section": "Age",
-    "text": "Age\nHow old are the members of parliament?\n\n\nCode\ndef get_opening_date(sessions):\n    \"\"\"\n    Get the opening date of the first session of a parliament.\n    \"\"\"\n    starting_dates = []\n    for session in sessions:\n        starting_dates.append(session[\"DateOpening\"])\n    return pd.to_datetime(sorted(starting_dates)[0])\n\n# Add date for opening of first session\ndf_parl_dates[\"opening\"] = df_parl_dates[\"Sessions\"].apply(get_opening_date)\ndf_parl_openings = df_parl_dates[[\"Number\", \"opening\"]]\n\ndef calculate_age(row):\n    \"\"\"\n    Calculate the age of a member at the opening of parliament.\n    \"\"\"\n    opening = row[\"opening\"]\n    born = row[\"DateOfBirth\"]\n    return opening.year - born.year - ((opening.month, opening.day) &lt; (born.month, born.day))\n\n# Combine members data with pdates of parliaments\ndf_parls_ages = pd.merge(df_parls, df_parl_openings, how=\"left\", left_on=\"RepresentedParliaments\", right_on=\"Number\")\n# Convert birthdate to datetime\ndf_parls_ages[\"DateOfBirth\"] = pd.to_datetime(df_parls_ages[\"DateOfBirth\"], format='ISO8601')\n# Add age\ndf_parls_ages[\"age\"] = df_parls_ages.apply(calculate_age, axis=1)\n\n# Aggregate age data for each parliamant -- mean, max and min ages\nparl_ages = df_parls_ages.groupby([\"Number\", \"opening\"])[\"age\"].agg([\"mean\", \"min\", \"max\"]).reset_index()\n\n# Base chart with parliaments\nage_base = alt.Chart(parl_ages).encode(\n    x=alt.X(\"Number:O\").title(\"parliament number\"),\n).properties(width=\"container\")\n\n# Show mean of ages as line chart\nmean_ages = age_base.mark_line(point=True).encode(\n    y=alt.Y(\"mean:Q\").scale(domain=(40, 60)).title(\"mean age of members\"),\n    tooltip=[alt.Tooltip(\"Number\", title=\"parliament\"), alt.Tooltip(\"opening\", title=\"opening date\"), alt.Tooltip(\"mean\", title=\"mean of ages\")]\n).properties(width=\"container\")\n\n# Show max/min ages as area chart\nage_intervals = age_base.mark_area(opacity=0.2).encode(\n    alt.Y(\"max:Q\").scale(domain=(20, 90)),\n    alt.Y2(\"min:Q\"),\n    tooltip=[alt.Tooltip(\"Number\", title=\"parliament\"), alt.Tooltip(\"opening\", title=\"opening date\"), alt.Tooltip(\"mean\", title=\"mean of ages\"), \"max\", \"min\"]\n).properties(width=\"container\")\n\ndisplay(mean_ages, age_intervals + mean_ages)\n\n\n\n\n\n\n\n\n\n\n\n\n\n(a) Mean age of members\n\n\n\n\n\n\n\n\n\n\n\n\n(b) Mean age and range of ages of members\n\n\n\n\n\nFigure 4: Age of members at the start of each parliament",
-    "crumbs": [
-      "Home",
-      "Hansard",
-      "Parliamentarians and parties"
-    ]
-  },
-  {
-    "objectID": "hansard/parliamentarians.html#country-of-birth",
-    "href": "hansard/parliamentarians.html#country-of-birth",
-    "title": "Parliamentarians and parties",
-    "section": "Country of birth",
-    "text": "Country of birth\n\n\nCode\ncountry_counts = df[\"CountryOfBirth\"].value_counts().to_frame().reset_index()\ncountry_counts.columns = [\"country of birth\", \"number of members\"]\ncountry_counts.style.format(thousands=\",\").hide()\n\n\n\n\nTable 1: Country of birth of members\n\n\n\n\n\n\n\n\ncountry of birth\nnumber of members\n\n\n\n\nAustralia\n1,550\n\n\nEngland\n133\n\n\nScotland\n47\n\n\n\n21\n\n\nNew Zealand\n21\n\n\nIreland\n20\n\n\nNorthern Ireland\n8\n\n\nItaly\n6\n\n\nWales\n6\n\n\nUnited States of America\n6\n\n\nGermany\n5\n\n\nCanada\n5\n\n\nSouth Africa\n4\n\n\nIndia\n4\n\n\nChina\n4\n\n\nMalaysia\n3\n\n\nEgypt\n2\n\n\nGreece\n2\n\n\nSingapore\n2\n\n\nHong Kong\n2\n\n\nYugoslavia\n2\n\n\nFrance\n2\n\n\nMauritius\n1\n\n\nGuernsey\n1\n\n\nBelgium\n1\n\n\nIran\n1\n\n\nVanuatu\n1\n\n\nZimbabwe\n1\n\n\nPakistan\n1\n\n\nSri Lanka\n1\n\n\nNetherlands\n1\n\n\nKenya\n1\n\n\nAustria\n1\n\n\nThe Kingdom of Serbs, Croats and Slovenes\n1\n\n\nVietnam\n1\n\n\nNigeria\n1\n\n\nFiji\n1\n\n\nUnited Kingdom\n1\n\n\nPapua New Guinea\n1\n\n\nAfghanistan\n1\n\n\nCeylon\n1\n\n\nHungary\n1\n\n\nPoland\n1\n\n\nCyprus\n1\n\n\nTurkey\n1\n\n\nChile\n1\n\n\nJapan\n1\n\n\nMalta\n1",
-    "crumbs": [
-      "Home",
-      "Hansard",
-      "Parliamentarians and parties"
-    ]
-  },
-  {
-    "objectID": "hansard/parliamentarians.html#occupations",
-    "href": "hansard/parliamentarians.html#occupations",
-    "title": "Parliamentarians and parties",
-    "section": "Occupations",
-    "text": "Occupations\n\n\nCode\nnumber_with_occupations = df.loc[(df[\"Occupations\"].str.len() &gt; 0) | (df[\"SecondaryOccupations\"].str.len() &gt; 0)].shape[0]\n\n\nThe Parliamentary Handbook records information about the occupations of members in the Occupations and SecondaryOccupations fields. However, not all members have occupations recorded. Currently 87% of member records include information about occupations.\nHere’s a word cloud generated from the contents of both fields.\n\n\nCode\nfrom wordcloud import WordCloud\n\noccupations = []\nfor field in [\"Occupations\", \"SecondaryOccupations\"]:\n    # Flatten nested lists into one list\n    occupations += [o for occs in df[field].to_list() for o in occs]\n\nwc = WordCloud(width=800, height=600).generate(\" \".join(occupations))\nwc.to_image()",
-    "crumbs": [
-      "Home",
-      "Hansard",
-      "Parliamentarians and parties"
-    ]
-  },
-  {
-    "objectID": "hansard/parliamentarians.html#political-parties",
-    "href": "hansard/parliamentarians.html#political-parties",
-    "title": "Parliamentarians and parties",
-    "section": "Political parties",
-    "text": "Political parties\nThe aggregated data lists the political parties that each parliamentarian has been a member of. We can use this to find the total number of members associated with each party. Note that parties changed names, and politicians changed parties, so a single individual might be counted multiple times.\n\n\nCode\nparty_counts = df.explode(\"RepresentedParties\")[\"RepresentedParties\"].value_counts().to_frame().reset_index()\nparty_counts.columns = [\"party\", \"number of members\"]\nparty_counts.style.format(thousands=\",\").hide()\n\n\n\n\nTable 2: Number of members per party\n\n\n\n\n\n\n\n\nparty\nnumber of members\n\n\n\n\nAustralian Labor Party\n806\n\n\nLiberal Party of Australia\n546\n\n\nNationalist Party\n145\n\n\nIndependent\n116\n\n\nAustralian Country Party\n109\n\n\nUnited Australia Party\n99\n\n\nLiberal Party (Commonwealth)\n87\n\n\nFree Trade\n59\n\n\nNational Party of Australia\n55\n\n\nThe Nationals\n52\n\n\nProtectionist Party\n51\n\n\nAnti-Socialist Party\n41\n\n\nNational Country Party\n40\n\n\nAustralian Greens\n32\n\n\nAustralian Democrats\n26\n\n\nNational Labour\n25\n\n\nLang Labor Party\n13\n\n\nPauline Hanson's One Nation\n11\n\n\nAustralian Labor Party (Anti-Communist)\n9\n\n\nAustralian Labor Party (Non-Communist)\n7\n\n\nDemocratic Labor Party\n7\n\n\nOne Nation\n6\n\n\nNick Xenophon Team\n6\n\n\nVictorian Farmers Union\n5\n\n\nIndependent Labor\n4\n\n\nLiberal Party (Union)\n4\n\n\nPalmer United Party\n4\n\n\nUnited Australia Party [2018]\n3\n\n\nFamily First\n3\n\n\nAustralian Party\n3\n\n\nNuclear Disarmament Party\n3\n\n\nCentre Alliance\n3\n\n\nLiberal Democratic Party\n3\n\n\nKatter's Australian Party\n2\n\n\nIndependent Liberal\n2\n\n\nWestern Australia Party\n2\n\n\nJacqui Lambie Network\n2\n\n\nLiberal and Country Party\n2\n\n\nFarmers and Settlers Union\n2\n\n\nUnite Australia Party (John Siddons Group)\n2\n\n\nCommunity Strong Australia\n2\n\n\nAustralian Conservatives\n1\n\n\nChristian Democratic Party\n1\n\n\nQueensland Labor Party\n1\n\n\nMajority Labor\n1\n\n\nLiberal Movement\n1\n\n\nNational Liberal Party\n1\n\n\nTasmanian Independent Senator Brian Harradine Group\n1\n\n\nDerryn Hinch's Justice Party\n1\n\n\nIndependent National(ist)\n1\n\n\nGlenn Lazarus Team\n1\n\n\nAustralian Progressive Alliance\n1\n\n\nAustralian Motoring Enthusiast Party\n1\n\n\nAustralia's Voice\n1\n\n\nGerard Rennick People First\n1\n\n\nProgress Party\n1\n\n\nCountry Progress Party\n1\n\n\nAustralia Party\n1\n\n\nUnited Country Party\n1\n\n\n\n\n\n\n\n\nThe data also lists the parties associated with each period of a member’s parliamentary service. We can use this to aggregate the party counts by parliament and observe changes in the political make up of the parliament over time – for example the rise of the two party system. Once again, if a member changed parties, or belonged to a party that changed its name within a the period of a parliament, they could be counted multiple times.\n\n\nCode\ndef get_parties_parliaments(row):\n    services = row[\"PartyParliamentaryService\"]\n    for service in services:\n        dates = [service[\"DateStart\"], service[\"DateEnd\"]]\n        if is_in_range(dates, row[\"RepresentedParliaments\"]):\n            parties = [p[\"Value\"] for p in service[\"SecondaryService\"]]\n            return list(set(parties))\n\ndf_parls[\"parties\"] = df_parls.apply(get_parties_parliaments, axis=1)\ndf_parls_parties = df_parls.explode(\"parties\")\nparty_counts = df_parls_parties.value_counts([\"RepresentedParliaments\", \"parties\"]).to_frame().reset_index()\n\nalt.Chart(party_counts).mark_bar().encode(\n    x=alt.X(\"RepresentedParliaments:O\").title(\"parliament number\"),\n    y=alt.Y(\"count:Q\").title(\"number of members\").stack(\"normalize\"),\n    color=alt.Color(\"parties:N\", sort=alt.EncodingSortField('count', op='mean', order='descending')).scale(scheme=\"category20\"),\n    tooltip=[alt.Tooltip(\"RepresentedParliaments:O\", title=\"parliament\"), alt.Tooltip(\"count:Q\", title=\"number of members\"), alt.Tooltip(\"parties\", title=\"party\")]\n).properties(width=\"container\", height=500, padding=20)\n\n\n\n\n\n\n\n\n\n\nFigure 5: Number of members per party in each parliament",
-    "crumbs": [
-      "Home",
-      "Hansard",
-      "Parliamentarians and parties"
-    ]
-  },
-  {
-    "objectID": "hansard/how-to/create-a-list-of-governments.html",
-    "href": "hansard/how-to/create-a-list-of-governments.html",
-    "title": "Create a list of governments",
-    "section": "",
-    "text": "The Parliamentary Handbook API has lists of Prime Ministers and Ministries, but not lists of governments – ie the combination of a particular PM leading a particular party in government for an unbroken period of time. This notebook demonstrates how to generate such a list from the PMs and Ministries data.\nFor a similar approach that finds Ministries by date see HOW TO: Find the Prime Minister and Ministry on a particular date.\nimport datetime\n\nimport pandas as pd\nimport requests\ndf_min = pd.read_json(\n    \"https://handbookapi.aph.gov.au/api/StatisticalInformation/Ministries\",\n    convert_dates=[\"DateStart\", \"DateEnd\"],\n)\n\ndf_min[\"parties\"] = df_min.apply(\n    lambda x: \" | \".join(sorted([p[\"Name\"] for p in x[\"Parties\"]])), axis=1\n)\ndf_min[\"party\"] = df_min.apply(\n    lambda x: \"Labor\" if \"Australian Labor Party\" in x[\"parties\"] else \"Non-Labor\",\n    axis=1,\n)\npm_data = requests.get(\n    \"https://handbookapi.aph.gov.au/api/HistoricalInformation/PrimeMinisters\"\n).json()\npms = {pm[\"Phid\"]: pm for pm in pm_data}\ngovernments = []\ncurrent_pm = \"\"\ncurrent_party = \"\"\ncurrent_end = \"\"\n\n# Loop through the ministries, saving a 'government' when either the PM or party changes\nfor mini in df_min.sort_values(\"Id\", ascending=True).itertuples():\n    # Check is either PM or party has changed\n    if mini.LeaderPHID != current_pm or mini.party != current_party:\n        # Set the end date of the previous government\n        if current_end:\n            governments[-1][\"end_date\"] = current_end\n        # Save the new government details\n        governments.append(\n            {\n                \"phid\": mini.LeaderPHID,\n                \"pm\": pms[mini.LeaderPHID][\"DisplayName\"],\n                \"party\": mini.party,\n                \"start_date\": mini.DateStart.date().isoformat(),\n                \n            }\n        )\n    # Update values\n    current_end = mini.DateEnd.date().isoformat()\n    current_party = mini.party\n    current_pm = mini.LeaderPHID\ndf_govs = pd.DataFrame(governments)\ndf_govs.head()\n\n\n\n\n\n\n\n\nphid\npm\nparty\nstart_date\nend_date\n\n\n\n\n0\n009LR\nBARTON, the Rt. Hon. Sir Edmund, GCMG, KC\nNon-Labor\n1901-01-01\n1903-09-24\n\n\n1\n009MD\nDEAKIN, the Hon. Alfred\nNon-Labor\n1903-09-24\n1904-04-27\n\n\n2\nF4R\nWATSON, the Hon. John (Chris) Christian\nLabor\n1904-04-27\n1904-08-18\n\n\n3\nF4P\nREID, the Rt. Hon. Sir George Houstoun, GCB, G...\nNon-Labor\n1904-08-18\n1905-07-05\n\n\n4\n009MD\nDEAKIN, the Hon. Alfred\nNon-Labor\n1905-07-05\n1908-11-13\ndf_govs.to_csv(\"governments.csv\", index=False)",
-    "crumbs": [
-      "Home",
-      "Hansard",
-      "How to",
-      "Create a list of governments"
-    ]
-  },
-  {
-    "objectID": "hansard/how-to/create-a-list-of-governments.html#list-governments-showing-number-of-days-in-office",
-    "href": "hansard/how-to/create-a-list-of-governments.html#list-governments-showing-number-of-days-in-office",
-    "title": "Create a list of governments",
-    "section": "List governments showing number of days in office",
-    "text": "List governments showing number of days in office\n\n# Make sure dates are datetime objects\ndf_govs[\"start_date\"] = pd.to_datetime(df_govs[\"start_date\"])\ndf_govs[\"end_date\"] = pd.to_datetime(df_govs[\"end_date\"])\n\n# The current gov will be missing an end date, fill with today's date\ndf_govs.fillna({\"end_date\": datetime.datetime.now()}, inplace=True)\n\n# Calculate time delta\ndf_govs[\"days_in_office\"] = df_govs[\"end_date\"] - df_govs[\"start_date\"]\n\n# Convert time delta to days\ndf_govs[\"days_in_office\"] = df_govs[\"days_in_office\"].dt.days\n\n# Style and display the dataframe, including a built-in bar chart\ndf_govs.style.bar(subset=[\"days_in_office\"], color=\"#d65f5f\").format(\n    {\"start_date\": \"{:%Y-%m-%d}\", \"end_date\": \"{:%Y-%m-%d}\", \"days_in_office\": \"{:,}\"}\n).hide()\n\n\n\n\n\n\n\n\n\n\nphid\npm\nparty\nstart_date\nend_date\ndays_in_office\n\n\n\n\n009LR\nBARTON, the Rt. Hon. Sir Edmund, GCMG, KC\nNon-Labor\n1901-01-01\n1903-09-24\n996\n\n\n009MD\nDEAKIN, the Hon. Alfred\nNon-Labor\n1903-09-24\n1904-04-27\n216\n\n\nF4R\nWATSON, the Hon. John (Chris) Christian\nLabor\n1904-04-27\n1904-08-18\n113\n\n\nF4P\nREID, the Rt. Hon. Sir George Houstoun, GCB, GCMG, KC\nNon-Labor\n1904-08-18\n1905-07-05\n321\n\n\n009MD\nDEAKIN, the Hon. Alfred\nNon-Labor\n1905-07-05\n1908-11-13\n1,227\n\n\nF4N\nFISHER, the Rt. Hon. Andrew\nLabor\n1908-11-13\n1909-06-02\n201\n\n\n009MD\nDEAKIN, the Hon. Alfred\nNon-Labor\n1909-06-02\n1910-04-29\n331\n\n\nF4N\nFISHER, the Rt. Hon. Andrew\nLabor\n1910-04-29\n1913-06-24\n1,152\n\n\nF4S\nCOOK, the Rt. Hon. Sir Joseph, GCMG\nNon-Labor\n1913-06-24\n1914-09-17\n450\n\n\nF4N\nFISHER, the Rt. Hon. Andrew\nLabor\n1914-09-17\n1915-10-27\n405\n\n\nDQC\nHUGHES, the Rt. Hon. William (Billy) Morris, CH QC\nLabor\n1915-10-27\n1916-11-14\n384\n\n\nDQC\nHUGHES, the Rt. Hon. William (Billy) Morris, CH QC\nNon-Labor\n1916-11-14\n1923-02-09\n2,278\n\n\nF4B\nBRUCE, the Rt. Hon. Stanley Melbourne, CH, MC\nNon-Labor\n1923-02-09\n1929-10-22\n2,447\n\n\nF4Q\nSCULLIN, the Rt. Hon. James Henry\nLabor\n1929-10-22\n1932-01-06\n806\n\n\nF4O\nLYONS, the Rt. Hon. Joseph Aloysius, CH\nNon-Labor\n1932-01-06\n1939-04-07\n2,648\n\n\nC7E\nPAGE, the Rt. Hon. Sir Earle Christmas Grafton, GCMG, CH\nNon-Labor\n1939-04-07\n1939-04-26\n19\n\n\nN76\nMENZIES, the Rt. Hon. Sir Robert Gordon, KT, CH, QC\nNon-Labor\n1939-04-26\n1941-08-29\n856\n\n\nF4T\nFADDEN, the Rt. Hon. Sir Arthur William, KCMG\nNon-Labor\n1941-08-29\n1941-10-07\n39\n\n\n009FQ\nCURTIN, the Rt. Hon. John\nLabor\n1941-10-07\n1945-07-06\n1,368\n\n\nF4U\nFORDE, the Rt. Hon. Francis Michael\nLabor\n1945-07-06\n1945-07-13\n7\n\n\nA48\nCHIFLEY, the Hon. Joseph (Ben) Benedict\nLabor\n1945-07-13\n1949-12-19\n1,620\n\n\nN76\nMENZIES, the Rt. Hon. Sir Robert Gordon, KT, CH, QC\nNon-Labor\n1949-12-19\n1966-01-26\n5,882\n\n\n009MC\nHOLT, the Rt. Hon. Harold Edward, CH\nNon-Labor\n1966-01-26\n1967-12-19\n692\n\n\n009MB\nMcEWEN, the Rt. Hon. John, GCMG, CH\nNon-Labor\n1967-12-19\n1968-01-10\n22\n\n\nKH5\nGORTON, the Rt. Hon. John Grey, GCMG, AC, CH\nNon-Labor\n1968-01-10\n1971-03-10\n1,155\n\n\n009MA\nMcMAHON, the Rt. Hon. Sir William (Billy), GCMG, CH\nNon-Labor\n1971-03-10\n1972-12-05\n636\n\n\n6U4\nWHITLAM, the Hon. Edward (Gough) Gough, AC, QC\nLabor\n1972-12-05\n1975-11-11\n1,071\n\n\nQS4\nFRASER, the Rt Hon. John Malcolm, CH, AC\nNon-Labor\n1975-11-11\n1983-03-11\n2,677\n\n\nYD4\nHAWKE, the Hon. Robert James Lee, AC\nLabor\n1983-03-11\n1991-12-20\n3,206\n\n\nNH4\nKEATING, the Hon. Paul John\nLabor\n1991-12-20\n1996-03-11\n1,543\n\n\nZD4\nHOWARD, the Hon. John Winston, AC\nNon-Labor\n1996-03-11\n2007-12-03\n4,284\n\n\n83T\nRUDD, the Hon. Dr Kevin Michael, AC\nLabor\n2007-12-03\n2010-06-24\n934\n\n\n83L\nGILLARD, the Hon. Julia Eileen AC\nLabor\n2010-06-24\n2013-06-27\n1,099\n\n\n83T\nRUDD, the Hon. Dr Kevin Michael, AC\nLabor\n2013-06-27\n2013-09-18\n83\n\n\nEZ5\nABBOTT, the Hon. Anthony (Tony) John AC\nNon-Labor\n2013-09-18\n2015-09-15\n727\n\n\n885\nTURNBULL, the Hon. Malcolm Bligh, AC\nNon-Labor\n2015-09-15\n2018-08-24\n1,074\n\n\nE3L\nMORRISON, the Hon. Scott John AC\nNon-Labor\n2018-08-24\n2022-05-23\n1,368\n\n\nR36\nALBANESE, the Hon. Anthony Norman\nLabor\n2022-05-23\n2026-10-29\n1,620\n\n\n\n\n\nFigure 1: List of governments showing days in office",
-    "crumbs": [
-      "Home",
-      "Hansard",
-      "How to",
-      "Create a list of governments"
-    ]
-  },
-  {
-    "objectID": "hansard/resources/related-resources.html",
-    "href": "hansard/resources/related-resources.html",
-    "title": "Related resources",
-    "section": "",
-    "text": "Commonwealth of Australia parliamentary debates from 1901 to 1980 presented in an easy-to-read format for historians and other lovers of political speech.\n\n\n\n\nhansard-xml – repository containing Hansard XML (and some SGML) files from 1901 to 2005\nA new, comprehensive database of all proceedings of the Australian Parliamentary Debates (1998-2025)\nfederal-hansard-db – a structured PostgreSQL database of the Australian Federal Parliament’s Hansard\nhansard-interjections – a collection of 981,706 interjections were extracted from Hansard XML files, 1901 to 1980",
-    "crumbs": [
-      "Home",
-      "Hansard",
-      "Related resources"
-    ]
-  },
-  {
-    "objectID": "hansard/resources/related-resources.html#other-hansard-resources",
-    "href": "hansard/resources/related-resources.html#other-hansard-resources",
-    "title": "Related resources",
-    "section": "",
-    "text": "Commonwealth of Australia parliamentary debates from 1901 to 1980 presented in an easy-to-read format for historians and other lovers of political speech.\n\n\n\n\nhansard-xml – repository containing Hansard XML (and some SGML) files from 1901 to 2005\nA new, comprehensive database of all proceedings of the Australian Parliamentary Debates (1998-2025)\nfederal-hansard-db – a structured PostgreSQL database of the Australian Federal Parliament’s Hansard\nhansard-interjections – a collection of 981,706 interjections were extracted from Hansard XML files, 1901 to 1980",
-    "crumbs": [
-      "Home",
-      "Hansard",
-      "Related resources"
-    ]
-  },
-  {
-    "objectID": "hansard/resources/related-resources.html#parliament",
-    "href": "hansard/resources/related-resources.html#parliament",
-    "title": "Related resources",
-    "section": "Parliament",
-    "text": "Parliament\n\nParliamentary Handbook\nThe Parliamentary Handbook of the Commonwealth of Australia provides detailed information on Parliament, parliamentarians, political parties, elections and electorates. It is a critical resource for understanding the context of Hansard. The Handbook is built on top of an API that can be used to extract useful data in machine-readable form.\nThe Handbook and Hansard use the same identifiers for parliamentarians. This makes it easy to link speeches in Hansard to the biographical details of individual speakers. Provide some examples.\n\n\nParlInfo\nParlInfo is a massive database of material documenting the history, context, and operation of the Australian Parliament. As well as Hansard, it includes a wide variety of publications such as proceedings, reports, and parliamentary papers. However, it is so large and diverse that it can be hard to navigate.\n\n\nParliamentary Library\nResearch papers include:\n\n‘What’s the difference?’: explaining parliamentary terms\n\n\n\nParliamentary proceedings\nHansard is complemented by the official record of the decisions and proceedings of each house of Parliament – the Votes and Proceedings of the House of Representatives, and the Journal of the Senate. These are available in ParlInfo, and also via the following pages:\n\nVotes and Proceedings of the House of Representations, 1901-2025\nJournals of the Senate, 1901-2002\nJournals of the Senate, 2002-2026\n\n\n\nParliamentary papers\nParliamentary papers, or tabled papers, are documents presented to the Australian Parliament. Sometimes this is required by law. Other times it’s just for information. As the Parliament of Australia website explains:\n\nDocuments tabled in Parliament include reports from parliamentary committees, annual reports of departments and agencies, reports from the Auditor-General and legislative instruments.\n\nParliamentary papers can be found in ParlInfo and Trove. The Trove Data Guide provides an overview of the digitised parliamentary papers through Trove, as well as some hints for finding them.\n\n\n\n\n\n\nFigure 1: Dates of Parliamentary Papers in Trove (Trove Data Guide)\n\n\n\n\n\nGovernment Gazette\nThe Australian Government is required to publish information about changes to legislation in the Government Gazette. Copies of the Government Gazette are available in the Federal Register of Legislation, and Trove.",
-    "crumbs": [
-      "Home",
-      "Hansard",
-      "Related resources"
-    ]
-  },
-  {
-    "objectID": "hansard/resources/related-resources.html#legislation",
-    "href": "hansard/resources/related-resources.html#legislation",
-    "title": "Related resources",
-    "section": "Legislation",
-    "text": "Legislation\n\nFederal Register of Legislation\nThe Federal Register of Legislation provides an official list of the Acts of the Australian Parliament, together with related documents such as rules and regulations. As of September 2026, 13,732 Acts were listed. Data from the Register is available through an API.\nActs start their lives as bills, presented to Parliament for the consideration of members. Most of the discussion in Hansard relates to bills. Once passed by Parliament, bills gain Royal Assent and become Acts of Parliament. Over time, Acts can be amended or repealed by other Acts, creating complex histories. All of these changes and relationships are captured by Federal Register, and each version of an Act is assigned its own identifier.\nOf course, not all bills are passed. You can search ParlInfo for details of bills presented to Parliament.\n\n\nAustLII (Australasian Legal Information Institute)\nAustLII provides a large collection of databases documenting Australian legislation and court law.",
-    "crumbs": [
-      "Home",
-      "Hansard",
-      "Related resources"
-    ]
-  },
-  {
-    "objectID": "hansard/resources/related-resources.html#sources-of-political-speech",
-    "href": "hansard/resources/related-resources.html#sources-of-political-speech",
-    "title": "Related resources",
-    "section": "Sources of political speech",
-    "text": "Sources of political speech\n\nPM Transcripts\nA collection of 20,000+ transcripts of speeches, interviews, and press releases delivered by Australian Prime Ministers from the 1940s to the present. The transcripts are also available as XML files via a simple API.\n\n\n\n\n\n\nFigure 2: Number of transcripts by Prime Minister and year\n\n\n\nThe GLAM Workbench includes examples of harvesting, indexing, aggregating and visualising the transcripts. The full collection of XML files, as well as a CSV index, and aggregations by Prime Minister, are available in this GitHub repository.\n\n\nElection Speeches (Museum of Australian Democracy)\nA recent update to the site removed the link to download the speeches as a dataset.\n\n\nPress release database (Parliamentary Library)\nParlInfo includes a collection of thousands of press releases, speeches, and interview transcripts issued by Australian federal politicians and saved by the Parliamentary Library. More than 380,000 of these press releases have been indexed in Trove.\nThe GLAM Workbench includes examples of harvesting press releases from Trove and ParlInfo. Sample datasets of press releases relating to COVID and refugees are available for download.",
-    "crumbs": [
-      "Home",
-      "Hansard",
-      "Related resources"
-    ]
-  },
-  {
-    "objectID": "hansard/resources/related-resources.html#wikidata",
-    "href": "hansard/resources/related-resources.html#wikidata",
-    "title": "Related resources",
-    "section": "Wikidata",
-    "text": "Wikidata\nWikidata includes data relating to Australian federal parliamentarians and legislation.",
-    "crumbs": [
-      "Home",
-      "Hansard",
-      "Related resources"
-    ]
-  },
-  {
-    "objectID": "hansard/resources/related-resources.html#related-datasets",
-    "href": "hansard/resources/related-resources.html#related-datasets",
-    "title": "Related resources",
-    "section": "Related datasets",
-    "text": "Related datasets\n\nHistorical Federal Electorate Boundaries",
-    "crumbs": [
-      "Home",
-      "Hansard",
-      "Related resources"
-    ]
-  },
-  {
-    "objectID": "hansard/resources/wikidata.html#legislation",
-    "href": "hansard/resources/wikidata.html#legislation",
-    "title": "Wikidata",
-    "section": "Legislation",
-    "text": "Legislation\nQuery to retrieve Australian federal legislation with dates of assent and repeal and any associated ComLaw identifiers. Try it &gt;\nSELECT ?item ?itemLabel ?assent ?repeal (GROUP_CONCAT(?comlaw; separator = \" | \") as ?comlaw_ids)\nWHERE\n{\n  ?item wdt:P31 wd:Q56731284.\n  OPTIONAL {\n    ?item p:P793 ?date1.\n    ?date1 ps:P793 wd:Q1070654.\n    ?date1 pq:P585 ?assent}\n  OPTIONAL {\n    ?item p:P793 ?date2.\n    ?date2 ps:P793 wd:Q4590027.\n    ?date2 pq:P585 ?repeal}\n  OPTIONAL {\n    ?item wdt:P2461 ?comlaw.\n  }\n  SERVICE wikibase:label { bd:serviceParam wikibase:language \"[AUTO_LANGUAGE],mul,en\". } # Helps get the label in your language, if not, then default for all languages, then en language\n}\nGROUP BY ?item ?itemLabel ?assent ?repeal\nORDER BY ASC(?assent)",
-    "crumbs": [
-      "Home",
-      "Hansard",
-      "Related resources",
-      "Wikidata"
-    ]
-  },
-  {
-    "objectID": "hansard/parliamentary-processes.html",
-    "href": "hansard/parliamentary-processes.html",
-    "title": "Hansard and the processes of parliament",
-    "section": "",
-    "text": "A description of the role Hansard plays in the passing of legislation and the functioning of parliament, including the relationship between Hansard and other parliamentary publications.",
-    "crumbs": [
-      "Home",
-      "Hansard",
-      "Hansard and the processes of parliament"
-    ]
-  },
-  {
-    "objectID": "hansard/parliamentary-processes.html#sitting-days",
-    "href": "hansard/parliamentary-processes.html#sitting-days",
-    "title": "Hansard and the processes of parliament",
-    "section": "Sitting days",
-    "text": "Sitting days\n\nimport pandas as pd\nimport altair as alt\n\ndf = pd.read_json(\"https://handbookapi.aph.gov.au/api/StatisticalInformation/SittingDaysPerYear\")\n\ndfs = []\nfor house in [\"Reps\", \"Senate\"]:\n    df_h = df[[\"Year\", f\"{house}Days\"]]\n    df_h[\"house\"] = house\n    df_h.columns = [\"year\", \"days\", \"house\"]\n    dfs.append(df_h)\ndf_split = pd.concat(dfs)\n\nticks = [t for t in range(1900, 2030, 5)]\nalt.Chart(df_split).mark_bar().encode(\n    x=alt.X(\"year:O\").axis(values=ticks).title(None),\n    y=alt.Y(\"days:Q\").title(None),\n    row=alt.Row(\"house\").title(\"number of days\"),\n    color=alt.Color(\"house\").legend(None),\n    tooltip=[\"year:O\", \"house:N\", \"days:Q\"]\n).properties(height=200, width=600, padding=20)\n\n\n\n\n\n\n\n\n\nFigure 1: Number of sitting days per year for the House of Representatives and the Senate",
-    "crumbs": [
-      "Home",
-      "Hansard",
-      "Hansard and the processes of parliament"
-    ]
-  },
-  {
-    "objectID": "about.html",
-    "href": "about.html",
-    "title": "About this site",
-    "section": "",
-    "text": "This site was created by the Reusable and Accessible Public Interest Documents (RAPID-CDL) project, part of ARDC’s Community Data Lab. The RAPID-CDL project aims to make public interest documents such as parliamentary proceedings, inquiry submissions, hearing transcripts, and ministerial records more accessible and usable for researchers across Australia.",
-    "crumbs": [
-      "Home",
-      "About this site"
-    ]
+    "objectID": "inquiries/federal-royal-commissions.html#number-of-royal-commissions-by-year-and-party",
+    "href": "inquiries/federal-royal-commissions.html#number-of-royal-commissions-by-year-and-party",
+    "title": "Royal Commissions",
+    "section": "Number of Royal Commissions by year and party",
+    "text": "Number of Royal Commissions by year and party\n\n\nCode\ndef find_party_by_date(df, date):\n    govs = df.loc[(df[\"start_date\"] &lt;= date) & (df[\"end_date\"] &gt;= date)]\n    if not govs.empty:\n        return govs.iloc[0].to_dict()[\"party\"]\n\ndf_gov = pd.read_csv(\"https://gist.github.com/wragge/bc74a0366faf41c89b31d505da7c56a4/raw/3d49b65ad238bd5c1c806234068d743df5305ef0/australian-federal-governments.csv\", parse_dates=[\"start_date\", \"end_date\"])\n\ndf_rc[\"party\"] = df_rc[\"DateLettersPatent\"].apply(\n    lambda x: find_party_by_date(df_gov, x)\n)\n\nalt.Chart(df_rc).mark_bar().encode(\n    x=\"year(DateLettersPatent):T\", y=\"count():Q\", color=\"party:N\"\n).properties(width=\"container\")"
   },
   {
     "objectID": "contributing/author-guide.html",
@@ -333,51 +124,27 @@
     ]
   },
   {
-    "objectID": "contributing/contributing.html",
-    "href": "contributing/contributing.html",
-    "title": "Contributing content",
+    "objectID": "hansard/parliamentary-processes.html",
+    "href": "hansard/parliamentary-processes.html",
+    "title": "Hansard and the processes of parliament",
     "section": "",
-    "text": "This site is built using Quarto. Quarto takes a collection of Markdown files and Jupyter notebooks and renders them as a static HTML site. The Jupyter notebooks can include code cells that are executed to generate tables, visualisations and other outputs.",
+    "text": "A description of the role Hansard plays in the passing of legislation and the functioning of parliament, including the relationship between Hansard and other parliamentary publications.",
     "crumbs": [
       "Home",
-      "Contributing",
-      "Contributing content"
+      "Hansard",
+      "Hansard and the processes of parliament"
     ]
   },
   {
-    "objectID": "contributing/contributing.html#quarto",
-    "href": "contributing/contributing.html#quarto",
-    "title": "Contributing content",
-    "section": "",
-    "text": "This site is built using Quarto. Quarto takes a collection of Markdown files and Jupyter notebooks and renders them as a static HTML site. The Jupyter notebooks can include code cells that are executed to generate tables, visualisations and other outputs.",
+    "objectID": "hansard/parliamentary-processes.html#sitting-days",
+    "href": "hansard/parliamentary-processes.html#sitting-days",
+    "title": "Hansard and the processes of parliament",
+    "section": "Sitting days",
+    "text": "Sitting days\n\nimport pandas as pd\nimport altair as alt\n\ndf = pd.read_json(\"https://handbookapi.aph.gov.au/api/StatisticalInformation/SittingDaysPerYear\")\n\ndfs = []\nfor house in [\"Reps\", \"Senate\"]:\n    df_h = df[[\"Year\", f\"{house}Days\"]]\n    df_h[\"house\"] = house\n    df_h.columns = [\"year\", \"days\", \"house\"]\n    dfs.append(df_h)\ndf_split = pd.concat(dfs)\n\nticks = [t for t in range(1900, 2030, 5)]\nalt.Chart(df_split).mark_bar().encode(\n    x=alt.X(\"year:O\").axis(values=ticks).title(None),\n    y=alt.Y(\"days:Q\").title(None),\n    row=alt.Row(\"house\").title(\"number of days\"),\n    color=alt.Color(\"house\").legend(None),\n    tooltip=[\"year:O\", \"house:N\", \"days:Q\"]\n).properties(height=200, width=600, padding=20)\n\n\n\n\n\n\n\n\n\nFigure 1: Number of sitting days per year for the House of Representatives and the Senate",
     "crumbs": [
       "Home",
-      "Contributing",
-      "Contributing content"
-    ]
-  },
-  {
-    "objectID": "contributing/contributing.html#setting-up-a-local-development-environment",
-    "href": "contributing/contributing.html#setting-up-a-local-development-environment",
-    "title": "Contributing content",
-    "section": "Setting up a local development environment",
-    "text": "Setting up a local development environment\nIf you want to contribute new notebooks/sections to the data guide you should set up a local development environment:\n\ninstall Quarto\ncreate a fork of this Github repository\ngit clone your forked repository\ncreate a Python virtual environment\ninstall the Python requirements\ncreate/edit notebooks in Jupyter Lab\npreview using Quarto\npush changes back to the repository\n\n\nCreate a fork of the Data Guide repository\nIf you don’t have permission to write directly to the rapid-data-guide you’ll need to create your own fork.\nGo to the RAPID Data Guide repository in GitHub and click on the Fork button. Then in the pop-up click Create fork.\nThere’s more information about forking in the GitHub documentation.\n\n\nClone the rapid-data-guide repository\nIf you have permission to write to the rapid-data-guide repository, you can clone it directly, otherwise you need to clone your forked copy.\nGo to your newly-forked repository, click on the Code button and copy the web url. Then from the command line run:\ngit clone &lt;web url of your fork&gt;\nThere’s more information on cloning a repository in the GitHub documentation.\n\n\nCreate a Python virtual environment\nThere are a number of different tools and methods used to create Python virtual environments. I mostly use pyenv to manage different Python versions and pyenv-virtualenv to create virtual environments. Assuming you’ve installed both of these, and used pyenv to install Python 3.12, you can create and activate a virtual environment like this:\ncd rapid-data-guide\npyenv virtualenv 3.12 rapid-data-guide\npyenv local rapid-data-guide\nOnce this is done, the virtual environment will be automatically activated anytime you enter the rapid-data-guide directory.\n\n\nInstall requirements\nYou can install the current set of pinned requirements using pip:\npip install -r requirements.txt\nIf you’re creating new notebooks, you might want to add additional Python packages. In this case you’ll need to update the requirements.in and requirements.txt files. I use pip-tools to manage dependencies and generate the requirements.txt file. First, edit requirements.in to add the new package name/s. Then generate the requirements.txt file by running:\npip-compile requirements.in\nYou can also use pip-tools to install packages:\npip-sync requirements.txt\nMake sure you include the updated requirements files when you push your changes back to the GitHub repository.\n\n\nCreate/edit notebooks\nBefore you start making changes, it’s a good idea to create a new git branch to work in, for example:\ngit checkout -b my-new-notebook\nThen start Jupyter Lab with:\njupyter lab\nSee the author guide for some hints and tips.\nAlternatively, you can create pages using Markdown.\n\n\nPreview using Quarto\nTo preview the rendered site, run:\nquarto preview\nThis will automatically update as you make changes to the files. If your changes aren’t showing up, or you’re getting strange errors, try stopping the preview with Ctrl-CCtrl-C and then restarting.\n\n\nAdding your changes to the repository\nOnce you’ve made your changes, you need to commit them.\ngit add .\ngit commit -m \"Add my new notebook\"\nThen you can push your updated branch back to Github:\ngit push origin my-new-notebook\n\n\nCreating a pull request\nYou can’t directly make changes to the main branch of the repository. To submit your additions for approval, you need to create a pull request.\nIf you have permission to write to the RAPID Data Guide repository, click on the ‘Pull requests’ tab and create a pull request from the branch you just added.\nIf you’re working in a forked version of the repository, click on the ‘Pull requests’ tab of the forked repository and create a pull request from your new branch.\nThere’s more information on creating a pull request in the GitHub documentation..\nOnce the pull requests has been reviewed and approved, it’ll be merged into the main repository.",
-    "crumbs": [
-      "Home",
-      "Contributing",
-      "Contributing content"
-    ]
-  },
-  {
-    "objectID": "contributing/contributing.html#sec-dev-prod-sites",
-    "href": "contributing/contributing.html#sec-dev-prod-sites",
-    "title": "Contributing content",
-    "section": "Production and development sites",
-    "text": "Production and development sites\nThe development version of the data guide includes all the ‘draft’ pages and is intended for collaboration, review, and testing. It’s generated by a GitHub action when changes are pushed to the main branch of the repository. It’s available on GitHub pages: https://rapid-community-data-lab.github.io/rapid-data-guide/.\nThe production version will exclude all draft content and be the public version of the site. It will be uploaded a RAPID-CDL web server and be available under the RAPID domain. It should have a new version number and hopefully be automatically uploaded to Zenodo, generating a new DOI.\nThe two versions are generated using Quarto profiles.\n\nProfiles\nTwo profiles are defined dev and prod. The dev profile is the default, it displays all draft pages and includes a warning on the home page that this is the development site. The prod profile removes any draft pages from the site.\nYou can specify which profile to use by adding the --profile parameter to the quarto preview, quarto render or quarto publish commands. For example to see what the prod site will look like, enter quarto preview --profile prod at the command line.\nYou can also use the profiles to selectively include/exclude markdown content. For example the homepage dev site warning is wrapped in a .content-visible when-profile=\"dev\" block:\n:::: {.content-visible when-profile=\"dev\"}\n::: {.callout-warning}\nThis is a development version of the site and is not intended for public use.\n:::\n::::",
-    "crumbs": [
-      "Home",
-      "Contributing",
-      "Contributing content"
+      "Hansard",
+      "Hansard and the processes of parliament"
     ]
   },
   {
@@ -393,6 +160,19 @@
     ]
   },
   {
+    "objectID": "hansard/how-to/find-ministry-by-date.html",
+    "href": "hansard/how-to/find-ministry-by-date.html",
+    "title": "Find the Prime Minister and Ministry on a particular date",
+    "section": "",
+    "text": "You have a political speech, document, or event that you want to put into context, how do you find the Prime Minister or party that was in power on a particular date?\nOne way is by creating a dataset combining data from the Prime Ministers and Ministries endpoints of the Australian Parliamentary Handbook API. Then it’s just a matter of querying the dataset by date.\n\nimport pandas as pd\n\n\n# Get the Ministries data\ndf_min = pd.read_json(\n    \"https://handbookapi.aph.gov.au/api/StatisticalInformation/Ministries\",\n    convert_dates=[\"DateStart\", \"DateEnd\"],\n)\n\n# Combine the parties data into a single field\ndf_min[\"parties_in_ministry\"] = df_min.apply(\n    lambda x: sorted([p[\"Name\"] for p in x[\"Parties\"]]), axis=1\n)\n\n# Reduce parties to a two-party category\ndf_min[\"party_type\"] = df_min.apply(\n    lambda x: (\n        \"Labor\" if \"Australian Labor Party\" in x[\"parties_in_ministry\"] else \"Non-Labor\"\n    ),\n    axis=1,\n)\n\n# Get PMs data\ndf_pm = pd.read_json(\n    \"https://handbookapi.aph.gov.au/api/HistoricalInformation/PrimeMinisters\"\n)[[\"Phid\", \"DisplayName\"]]\n\n# Merge Ministries and PMs\ndf = pd.merge(df_min, df_pm, how=\"left\", left_on=\"LeaderPHID\", right_on=\"Phid\")[\n    [\n        \"DisplayName\",\n        \"MinistryName\",\n        \"party_type\",\n        \"parties_in_ministry\",\n        \"DateStart\",\n        \"DateEnd\",\n    ]\n]\n\n# Clean up column order and names\ndf.columns = [\n    \"prime_minister\",\n    \"ministry\",\n    \"party_type\",\n    \"parties_in_ministry\",\n    \"date_start\",\n    \"date_end\",\n]\n\n\ndef find_gov_by_date(date):\n    \"\"\"\n    Query the Ministries/PMs dataset by date.\n    \"\"\"\n    govs = df.loc[(df[\"date_start\"] &lt;= date) & (df[\"date_end\"] &gt;= date)]\n    if not govs.empty:\n        return govs.to_dict(orient=\"records\")\n\n\nfind_gov_by_date(\"1940-09-21\")\n\n[{'prime_minister': 'MENZIES, the Rt. Hon. Sir Robert Gordon, KT, CH, QC',\n  'ministry': 'Menzies Ministry',\n  'party_type': 'Non-Labor',\n  'parties_in_ministry': ['Australian Country Party',\n   'Liberal and Country Party',\n   'United Australia Party'],\n  'date_start': Timestamp('1939-04-26 00:00:00'),\n  'date_end': Timestamp('1940-09-21 00:00:00')},\n {'prime_minister': 'MENZIES, the Rt. Hon. Sir Robert Gordon, KT, CH, QC',\n  'ministry': 'Menzies Ministry (2nd)',\n  'party_type': 'Non-Labor',\n  'parties_in_ministry': ['Australian Country Party',\n   'Liberal and Country Party',\n   'United Australia Party'],\n  'date_start': Timestamp('1940-09-21 00:00:00'),\n  'date_end': Timestamp('1941-08-29 00:00:00')}]",
+    "crumbs": [
+      "Home",
+      "Hansard",
+      "How to",
+      "Find the Prime Minister and Ministry on a particular date"
+    ]
+  },
+  {
     "objectID": "hansard/hansard-structure.html",
     "href": "hansard/hansard-structure.html",
     "title": "Structure of Hansard",
@@ -402,6 +182,90 @@
       "Home",
       "Hansard",
       "Structure of Hansard"
+    ]
+  },
+  {
+    "objectID": "hansard/resources/related-resources.html",
+    "href": "hansard/resources/related-resources.html",
+    "title": "Related resources",
+    "section": "",
+    "text": "Commonwealth of Australia parliamentary debates from 1901 to 1980 presented in an easy-to-read format for historians and other lovers of political speech.\n\n\n\n\nhansard-xml – repository containing Hansard XML (and some SGML) files from 1901 to 2005\nA new, comprehensive database of all proceedings of the Australian Parliamentary Debates (1998-2025)\nfederal-hansard-db – a structured PostgreSQL database of the Australian Federal Parliament’s Hansard\nhansard-interjections – a collection of 981,706 interjections were extracted from Hansard XML files, 1901 to 1980",
+    "crumbs": [
+      "Home",
+      "Hansard",
+      "Related resources"
+    ]
+  },
+  {
+    "objectID": "hansard/resources/related-resources.html#other-hansard-resources",
+    "href": "hansard/resources/related-resources.html#other-hansard-resources",
+    "title": "Related resources",
+    "section": "",
+    "text": "Commonwealth of Australia parliamentary debates from 1901 to 1980 presented in an easy-to-read format for historians and other lovers of political speech.\n\n\n\n\nhansard-xml – repository containing Hansard XML (and some SGML) files from 1901 to 2005\nA new, comprehensive database of all proceedings of the Australian Parliamentary Debates (1998-2025)\nfederal-hansard-db – a structured PostgreSQL database of the Australian Federal Parliament’s Hansard\nhansard-interjections – a collection of 981,706 interjections were extracted from Hansard XML files, 1901 to 1980",
+    "crumbs": [
+      "Home",
+      "Hansard",
+      "Related resources"
+    ]
+  },
+  {
+    "objectID": "hansard/resources/related-resources.html#parliament",
+    "href": "hansard/resources/related-resources.html#parliament",
+    "title": "Related resources",
+    "section": "Parliament",
+    "text": "Parliament\n\nParliamentary Handbook\nThe Parliamentary Handbook of the Commonwealth of Australia provides detailed information on Parliament, parliamentarians, political parties, elections and electorates. It is a critical resource for understanding the context of Hansard. The Handbook is built on top of an API that can be used to extract useful data in machine-readable form.\nThe Handbook and Hansard use the same identifiers for parliamentarians. This makes it easy to link speeches in Hansard to the biographical details of individual speakers. Provide some examples.\n\n\nParlInfo\nParlInfo is a massive database of material documenting the history, context, and operation of the Australian Parliament. As well as Hansard, it includes a wide variety of publications such as proceedings, reports, and parliamentary papers. However, it is so large and diverse that it can be hard to navigate.\n\n\nParliamentary Library\nResearch papers include:\n\n‘What’s the difference?’: explaining parliamentary terms\n\n\n\nParliamentary proceedings\nHansard is complemented by the official record of the decisions and proceedings of each house of Parliament – the Votes and Proceedings of the House of Representatives, and the Journal of the Senate. These are available in ParlInfo, and also via the following pages:\n\nVotes and Proceedings of the House of Representations, 1901-2025\nJournals of the Senate, 1901-2002\nJournals of the Senate, 2002-2026\n\n\n\nParliamentary papers\nParliamentary papers, or tabled papers, are documents presented to the Australian Parliament. Sometimes this is required by law. Other times it’s just for information. As the Parliament of Australia website explains:\n\nDocuments tabled in Parliament include reports from parliamentary committees, annual reports of departments and agencies, reports from the Auditor-General and legislative instruments.\n\nParliamentary papers can be found in ParlInfo and Trove. The Trove Data Guide provides an overview of the digitised parliamentary papers through Trove, as well as some hints for finding them.\n\n\n\n\n\n\nFigure 1: Dates of Parliamentary Papers in Trove (Trove Data Guide)\n\n\n\n\n\nGovernment Gazette\nThe Australian Government is required to publish information about changes to legislation in the Government Gazette. Copies of the Government Gazette are available in the Federal Register of Legislation, and Trove.",
+    "crumbs": [
+      "Home",
+      "Hansard",
+      "Related resources"
+    ]
+  },
+  {
+    "objectID": "hansard/resources/related-resources.html#legislation",
+    "href": "hansard/resources/related-resources.html#legislation",
+    "title": "Related resources",
+    "section": "Legislation",
+    "text": "Legislation\n\nFederal Register of Legislation\nThe Federal Register of Legislation provides an official list of the Acts of the Australian Parliament, together with related documents such as rules and regulations. As of September 2026, 13,732 Acts were listed. Data from the Register is available through an API.\nActs start their lives as bills, presented to Parliament for the consideration of members. Most of the discussion in Hansard relates to bills. Once passed by Parliament, bills gain Royal Assent and become Acts of Parliament. Over time, Acts can be amended or repealed by other Acts, creating complex histories. All of these changes and relationships are captured by Federal Register, and each version of an Act is assigned its own identifier.\nOf course, not all bills are passed. You can search ParlInfo for details of bills presented to Parliament.\n\n\nAustLII (Australasian Legal Information Institute)\nAustLII provides a large collection of databases documenting Australian legislation and court law.",
+    "crumbs": [
+      "Home",
+      "Hansard",
+      "Related resources"
+    ]
+  },
+  {
+    "objectID": "hansard/resources/related-resources.html#sources-of-political-speech",
+    "href": "hansard/resources/related-resources.html#sources-of-political-speech",
+    "title": "Related resources",
+    "section": "Sources of political speech",
+    "text": "Sources of political speech\n\nPM Transcripts\nA collection of 20,000+ transcripts of speeches, interviews, and press releases delivered by Australian Prime Ministers from the 1940s to the present. The transcripts are also available as XML files via a simple API.\n\n\n\n\n\n\nFigure 2: Number of transcripts by Prime Minister and year\n\n\n\nThe GLAM Workbench includes examples of harvesting, indexing, aggregating and visualising the transcripts. The full collection of XML files, as well as a CSV index, and aggregations by Prime Minister, are available in this GitHub repository.\n\n\nElection Speeches (Museum of Australian Democracy)\nA recent update to the site removed the link to download the speeches as a dataset.\n\n\nPress release database (Parliamentary Library)\nParlInfo includes a collection of thousands of press releases, speeches, and interview transcripts issued by Australian federal politicians and saved by the Parliamentary Library. More than 380,000 of these press releases have been indexed in Trove.\nThe GLAM Workbench includes examples of harvesting press releases from Trove and ParlInfo. Sample datasets of press releases relating to COVID and refugees are available for download.",
+    "crumbs": [
+      "Home",
+      "Hansard",
+      "Related resources"
+    ]
+  },
+  {
+    "objectID": "hansard/resources/related-resources.html#wikidata",
+    "href": "hansard/resources/related-resources.html#wikidata",
+    "title": "Related resources",
+    "section": "Wikidata",
+    "text": "Wikidata\nWikidata includes data relating to Australian federal parliamentarians and legislation.",
+    "crumbs": [
+      "Home",
+      "Hansard",
+      "Related resources"
+    ]
+  },
+  {
+    "objectID": "hansard/resources/related-resources.html#related-datasets",
+    "href": "hansard/resources/related-resources.html#related-datasets",
+    "title": "Related resources",
+    "section": "Related datasets",
+    "text": "Related datasets\n\nHistorical Federal Electorate Boundaries",
+    "crumbs": [
+      "Home",
+      "Hansard",
+      "Related resources"
     ]
   },
   {
@@ -535,50 +399,234 @@
     ]
   },
   {
-    "objectID": "hansard/how-to/find-ministry-by-date.html",
-    "href": "hansard/how-to/find-ministry-by-date.html",
-    "title": "Find the Prime Minister and Ministry on a particular date",
+    "objectID": "hansard/resources/wikidata.html#legislation",
+    "href": "hansard/resources/wikidata.html#legislation",
+    "title": "Wikidata",
+    "section": "Legislation",
+    "text": "Legislation\nQuery to retrieve Australian federal legislation with dates of assent and repeal and any associated ComLaw identifiers. Try it &gt;\nSELECT ?item ?itemLabel ?assent ?repeal (GROUP_CONCAT(?comlaw; separator = \" | \") as ?comlaw_ids)\nWHERE\n{\n  ?item wdt:P31 wd:Q56731284.\n  OPTIONAL {\n    ?item p:P793 ?date1.\n    ?date1 ps:P793 wd:Q1070654.\n    ?date1 pq:P585 ?assent}\n  OPTIONAL {\n    ?item p:P793 ?date2.\n    ?date2 ps:P793 wd:Q4590027.\n    ?date2 pq:P585 ?repeal}\n  OPTIONAL {\n    ?item wdt:P2461 ?comlaw.\n  }\n  SERVICE wikibase:label { bd:serviceParam wikibase:language \"[AUTO_LANGUAGE],mul,en\". } # Helps get the label in your language, if not, then default for all languages, then en language\n}\nGROUP BY ?item ?itemLabel ?assent ?repeal\nORDER BY ASC(?assent)",
+    "crumbs": [
+      "Home",
+      "Hansard",
+      "Related resources",
+      "Wikidata"
+    ]
+  },
+  {
+    "objectID": "hansard/parliamentarians.html",
+    "href": "hansard/parliamentarians.html",
+    "title": "Parliamentarians and parties",
     "section": "",
-    "text": "You have a political speech, document, or event that you want to put into context, how do you find the Prime Minister or party that was in power on a particular date?\nOne way is by creating a dataset combining data from the Prime Ministers and Ministries endpoints of the Australian Parliamentary Handbook API. Then it’s just a matter of querying the dataset by date.\n\nimport pandas as pd\n\n\n# Get the Ministries data\ndf_min = pd.read_json(\n    \"https://handbookapi.aph.gov.au/api/StatisticalInformation/Ministries\",\n    convert_dates=[\"DateStart\", \"DateEnd\"],\n)\n\n# Combine the parties data into a single field\ndf_min[\"parties_in_ministry\"] = df_min.apply(\n    lambda x: sorted([p[\"Name\"] for p in x[\"Parties\"]]), axis=1\n)\n\n# Reduce parties to a two-party category\ndf_min[\"party_type\"] = df_min.apply(\n    lambda x: (\n        \"Labor\" if \"Australian Labor Party\" in x[\"parties_in_ministry\"] else \"Non-Labor\"\n    ),\n    axis=1,\n)\n\n# Get PMs data\ndf_pm = pd.read_json(\n    \"https://handbookapi.aph.gov.au/api/HistoricalInformation/PrimeMinisters\"\n)[[\"Phid\", \"DisplayName\"]]\n\n# Merge Ministries and PMs\ndf = pd.merge(df_min, df_pm, how=\"left\", left_on=\"LeaderPHID\", right_on=\"Phid\")[\n    [\n        \"DisplayName\",\n        \"MinistryName\",\n        \"party_type\",\n        \"parties_in_ministry\",\n        \"DateStart\",\n        \"DateEnd\",\n    ]\n]\n\n# Clean up column order and names\ndf.columns = [\n    \"prime_minister\",\n    \"ministry\",\n    \"party_type\",\n    \"parties_in_ministry\",\n    \"date_start\",\n    \"date_end\",\n]\n\n\ndef find_gov_by_date(date):\n    \"\"\"\n    Query the Ministries/PMs dataset by date.\n    \"\"\"\n    govs = df.loc[(df[\"date_start\"] &lt;= date) & (df[\"date_end\"] &gt;= date)]\n    if not govs.empty:\n        return govs.to_dict(orient=\"records\")\n\n\nfind_gov_by_date(\"1940-09-21\")\n\n[{'prime_minister': 'MENZIES, the Rt. Hon. Sir Robert Gordon, KT, CH, QC',\n  'ministry': 'Menzies Ministry',\n  'party_type': 'Non-Labor',\n  'parties_in_ministry': ['Australian Country Party',\n   'Liberal and Country Party',\n   'United Australia Party'],\n  'date_start': Timestamp('1939-04-26 00:00:00'),\n  'date_end': Timestamp('1940-09-21 00:00:00')},\n {'prime_minister': 'MENZIES, the Rt. Hon. Sir Robert Gordon, KT, CH, QC',\n  'ministry': 'Menzies Ministry (2nd)',\n  'party_type': 'Non-Labor',\n  'parties_in_ministry': ['Australian Country Party',\n   'Liberal and Country Party',\n   'United Australia Party'],\n  'date_start': Timestamp('1940-09-21 00:00:00'),\n  'date_end': Timestamp('1941-08-29 00:00:00')}]",
+    "text": "What do we know about the people whose words are recorded in Hansard? The Parliamentary Handbook provides a wealth of information on the make up of the Australian Parliament, including biographical details of all parliamentarians from 1901. The Parliamentary Handbook includes a simple API that you can use to get the data about parliamentarians in machine-readable form.\nWe can slice this data in different ways to gain some understanding of the make up of parliament.",
+    "crumbs": [
+      "Home",
+      "Hansard",
+      "Parliamentarians and parties"
+    ]
+  },
+  {
+    "objectID": "hansard/parliamentarians.html#gender",
+    "href": "hansard/parliamentarians.html#gender",
+    "title": "Parliamentarians and parties",
+    "section": "Gender",
+    "text": "Gender\nThe data from the Parliamentary Handbook includes a field for Gender. We can aggregate data from this field to generate some overviews.\n\n\nCode\ngender_total = df[\"Gender\"].value_counts().to_frame().reset_index()\ngender_house = df.loc[df[\"ElectedMemberNo\"] &gt; -1][\"Gender\"].value_counts().to_frame().reset_index()\ngender_senate = df.loc[df[\"ElectedSenatorNo\"] &gt; -1][\"Gender\"].value_counts().to_frame().reset_index()\ngender_total\n\n\n\n\n\n\n\n\n\nGender\ncount\n\n\n\n\n0\nMale\n1585\n\n\n1\nFemale\n296\n\n\n\n\n\n\n\n\n\nCode\n# Create the base chart\ngender_base = alt.Chart().encode(\n    theta=alt.Theta(\"count\").stack(True),\n    color=alt.Color(\"Gender\").legend(None),\n    tooltip=[alt.Tooltip(\"count\", title=\"number of parliamentarians\"), alt.Tooltip(\"Gender\", title=\"gender\")]\n).properties(width=\"container\")\n\n# Both houses\ntotal_base = gender_base.properties(data=gender_total)\n# Create the pie segments\ntotal_pie = total_base.mark_arc()\n# Create the text labels\ntotal_text = total_base.mark_text(radius=170, size=12).encode(text=\"Gender:N\")\n# Combine pie and labels\nchart_total = alt.layer(total_pie, total_text, padding=20)\n\n# House of Reps\nhouse_base = gender_base.properties(data=gender_house)\nhouse_pie = house_base.mark_arc(outerRadius=120)\nhouse_text = house_base.mark_text(radius=140, size=12).encode(text=\"Gender:N\")\nchart_house = alt.layer(house_pie, house_text, padding=20)\n\n# Senate\nsenate_base = gender_base.properties(data=gender_senate)\nsenate_pie = senate_base.mark_arc(outerRadius=120)\nsenate_text = senate_base.mark_text(radius=140, size=12).encode(text=\"Gender:N\")\nchart_senate = alt.layer(senate_pie, senate_text, padding=20)\n\n# Need to display all charts together like this for Quarto to lay them out\ndisplay(chart_total, chart_house, chart_senate)\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n(a) Both houses\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n(b) House of Representatives\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n(c) Senate\n\n\n\n\n\n\n\nFigure 1: Number of parliamentarians by gender (1901 – present)\n\n\n\n\nEvery federal election results in a new ‘parliament’, and each parliament is given a consecutive number. So the very first parliamant was number 1. The parliamentarians data includes a list of the parliaments that each member was a part of. We can use this to explore how the gender composition of the parliament has changed over time.\n\n\nCode\n# Explode to create a row for each parliament\ndf_parls = df.explode(\"RepresentedParliaments\", ignore_index=True)\n\nparl_gender_base = alt.Chart().mark_bar().encode(\n    x=alt.X(\"parls:O\").title(\"parliament number\"),\n    y=alt.Y(\"count:Q\").title(\"number of members\").stack(True),\n    color=\"Gender\",\n    tooltip=[alt.Tooltip(\"parls\", title=\"parliament\"), alt.Tooltip(\"Gender\", title=\"gender\"), alt.Tooltip(\"count\", title=\"number of members\")]\n).properties(width=\"container\")\n\nparl_gender = df_parls.value_counts([\"Gender\", \"RepresentedParliaments\"]).to_frame().reset_index()\nparl_gender.columns = [\"Gender\", \"parls\", \"count\"]\nparl_gender_chart = parl_gender_base.properties(data=parl_gender)\n\ndisplay(parl_gender_chart)\n\n\n\n\n\n\n\n\n\n\nFigure 2: Gender breakdown by parliament (both houses combined)\n\n\n\n\nThe aggregated data from the Parliamentary Handbook doesn’t specify which house a member was in during a particular parliament. To find that, we can compare their service details with the dates of each parliament. Once we’ve split the parliaments data into houses, we can chart the gender breakdown by house.\n\n\nCode\n# Load data about parliaments\ndf_parl_dates = pd.read_json(\"https://handbookapi.aph.gov.au/api/StatisticalInformation/Parliaments\", convert_dates=[\"DateElection\", \"DateDissolution\"])\n\ndef is_in_range(dates, parl_num):\n    \"\"\"\n    Checks to see if the supplied date range overlaps with the date range of the specified parliament\n    \"\"\"\n    # Parliament dates\n    date_start, date_end = list(df_parl_dates.iloc[df_parl_dates[\"Number\"] == parl_num][[\"DateElection\", \"DateDissolution\"]].values[0])\n    # Service dates to test for overlap\n    test_dates = [datetime.fromisoformat(d) for d in dates]\n    if pd.notnull(date_end):\n        return date_start &lt;= test_dates[1] and date_end &gt;= test_dates[0]\n    else:\n        return date_start &lt;= test_dates[1] and datetime.now() &gt;= test_dates[0]\n\ndef check_dates(dates, parls):\n    \"\"\"\n    Compares a list of service dates with the dates of the supplied parliaments.\n    Returns a list of parliaments ids that overlap.\n    \"\"\"\n    checked_parls = []\n    for parl_num in parls:\n        for date in dates:\n            if is_in_range(date, parl_num):\n                checked_parls.append(parl_num)\n    return list(set(checked_parls))\n\ndef find_house_parliaments(row):\n    \"\"\"\n    Try to identify which house a member was in for the list of parliaments in the `RepresentedParliaments` field.\n    \"\"\"\n    # Members who only served in one house\n    if len(row[\"MPorSenator\"]) == 1:\n        if row[\"MPorSenator\"][0] == \"Member\":\n            house_parls = row[\"RepresentedParliaments\"]\n            senate_parls = []\n        else:\n            senate_parls = row[\"RepresentedParliaments\"]\n            house_parls = []\n    # Members who served in both houses\n    else:\n        senate_dates = []\n        house_dates = []\n        # Get service records, these don't say what house they relate to\n        services = row[\"PartyParliamentaryService\"]\n        # Get electorate records, these obviously are for Reps only\n        electorates = row[\"ElectorateService\"]\n        elec_dates = [e[\"ServiceStart\"] for e in electorates]\n        # Looks for matches between the dates of service records and elecorate records\n        # If the dates match then the service record relates to Reps,\n        # otherwise it's a Senate record.\n        for service in services:\n            if service[\"DateStart\"] in elec_dates:\n                house_dates.append([service[\"DateStart\"], service[\"DateEnd\"]])\n            else:\n                senate_dates.append([service[\"DateStart\"], service[\"DateEnd\"]])\n        # Get parliaments that overlap with service records\n        house_parls = check_dates(house_dates, row[\"RepresentedParliaments\"])\n        senate_parls = check_dates(senate_dates, row[\"RepresentedParliaments\"])\n        \n    return pd.Series([house_parls, senate_parls])\n\ndf[[\"house_parls\", \"senate_parls\"]] = df.apply(find_house_parliaments, axis=1)\n\ndf_house_parls = df.explode(\"house_parls\", ignore_index=True)\ndf_senate_parls = df.explode(\"senate_parls\", ignore_index=True)\n\nparl_gender_house = df_house_parls.value_counts([\"Gender\", \"house_parls\"]).to_frame().reset_index()\nparl_gender_house.columns = [\"Gender\", \"parls\", \"count\"]\nparl_gender_house_chart = parl_gender_base.properties(data=parl_gender_house, height=200)\n\nparl_gender_senate = df_senate_parls.value_counts([\"Gender\", \"senate_parls\"]).to_frame().reset_index()\nparl_gender_senate.columns = [\"Gender\", \"parls\", \"count\"]\nparl_gender_senate_chart = parl_gender_base.properties(data=parl_gender_senate, height=200)\nparl_gender_senate_chart.encoding.y = parl_gender_senate_chart.encoding.y.scale(domain=(0, 160))\n\ndisplay(parl_gender_house_chart, parl_gender_senate_chart)\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n(a) House of Representatives\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n(b) Senate\n\n\n\n\n\n\n\nFigure 3: Gender breakdown by parliament and house",
+    "crumbs": [
+      "Home",
+      "Hansard",
+      "Parliamentarians and parties"
+    ]
+  },
+  {
+    "objectID": "hansard/parliamentarians.html#age",
+    "href": "hansard/parliamentarians.html#age",
+    "title": "Parliamentarians and parties",
+    "section": "Age",
+    "text": "Age\nHow old are the members of parliament?\n\n\nCode\ndef get_opening_date(sessions):\n    \"\"\"\n    Get the opening date of the first session of a parliament.\n    \"\"\"\n    starting_dates = []\n    for session in sessions:\n        starting_dates.append(session[\"DateOpening\"])\n    return pd.to_datetime(sorted(starting_dates)[0])\n\n# Add date for opening of first session\ndf_parl_dates[\"opening\"] = df_parl_dates[\"Sessions\"].apply(get_opening_date)\ndf_parl_openings = df_parl_dates[[\"Number\", \"opening\"]]\n\ndef calculate_age(row):\n    \"\"\"\n    Calculate the age of a member at the opening of parliament.\n    \"\"\"\n    opening = row[\"opening\"]\n    born = row[\"DateOfBirth\"]\n    return opening.year - born.year - ((opening.month, opening.day) &lt; (born.month, born.day))\n\n# Combine members data with pdates of parliaments\ndf_parls_ages = pd.merge(df_parls, df_parl_openings, how=\"left\", left_on=\"RepresentedParliaments\", right_on=\"Number\")\n# Convert birthdate to datetime\ndf_parls_ages[\"DateOfBirth\"] = pd.to_datetime(df_parls_ages[\"DateOfBirth\"], format='ISO8601')\n# Add age\ndf_parls_ages[\"age\"] = df_parls_ages.apply(calculate_age, axis=1)\n\n# Aggregate age data for each parliamant -- mean, max and min ages\nparl_ages = df_parls_ages.groupby([\"Number\", \"opening\"])[\"age\"].agg([\"mean\", \"min\", \"max\"]).reset_index()\n\n# Base chart with parliaments\nage_base = alt.Chart(parl_ages).encode(\n    x=alt.X(\"Number:O\").title(\"parliament number\"),\n).properties(width=\"container\")\n\n# Show mean of ages as line chart\nmean_ages = age_base.mark_line(point=True).encode(\n    y=alt.Y(\"mean:Q\").scale(domain=(40, 60)).title(\"mean age of members\"),\n    tooltip=[alt.Tooltip(\"Number\", title=\"parliament\"), alt.Tooltip(\"opening\", title=\"opening date\"), alt.Tooltip(\"mean\", title=\"mean of ages\")]\n).properties(width=\"container\")\n\n# Show max/min ages as area chart\nage_intervals = age_base.mark_area(opacity=0.2).encode(\n    alt.Y(\"max:Q\").scale(domain=(20, 90)),\n    alt.Y2(\"min:Q\"),\n    tooltip=[alt.Tooltip(\"Number\", title=\"parliament\"), alt.Tooltip(\"opening\", title=\"opening date\"), alt.Tooltip(\"mean\", title=\"mean of ages\"), \"max\", \"min\"]\n).properties(width=\"container\")\n\ndisplay(mean_ages, age_intervals + mean_ages)\n\n\n\n\n\n\n\n\n\n\n\n\n\n(a) Mean age of members\n\n\n\n\n\n\n\n\n\n\n\n\n(b) Mean age and range of ages of members\n\n\n\n\n\nFigure 4: Age of members at the start of each parliament",
+    "crumbs": [
+      "Home",
+      "Hansard",
+      "Parliamentarians and parties"
+    ]
+  },
+  {
+    "objectID": "hansard/parliamentarians.html#country-of-birth",
+    "href": "hansard/parliamentarians.html#country-of-birth",
+    "title": "Parliamentarians and parties",
+    "section": "Country of birth",
+    "text": "Country of birth\n\n\nCode\ncountry_counts = df[\"CountryOfBirth\"].value_counts().to_frame().reset_index()\ncountry_counts.columns = [\"country of birth\", \"number of members\"]\ncountry_counts.style.format(thousands=\",\").hide()\n\n\n\n\nTable 1: Country of birth of members\n\n\n\n\n\n\n\n\ncountry of birth\nnumber of members\n\n\n\n\nAustralia\n1,550\n\n\nEngland\n133\n\n\nScotland\n47\n\n\n\n21\n\n\nNew Zealand\n21\n\n\nIreland\n20\n\n\nNorthern Ireland\n8\n\n\nItaly\n6\n\n\nWales\n6\n\n\nUnited States of America\n6\n\n\nGermany\n5\n\n\nCanada\n5\n\n\nSouth Africa\n4\n\n\nIndia\n4\n\n\nChina\n4\n\n\nMalaysia\n3\n\n\nEgypt\n2\n\n\nGreece\n2\n\n\nSingapore\n2\n\n\nHong Kong\n2\n\n\nYugoslavia\n2\n\n\nFrance\n2\n\n\nMauritius\n1\n\n\nGuernsey\n1\n\n\nBelgium\n1\n\n\nIran\n1\n\n\nVanuatu\n1\n\n\nZimbabwe\n1\n\n\nPakistan\n1\n\n\nSri Lanka\n1\n\n\nNetherlands\n1\n\n\nKenya\n1\n\n\nAustria\n1\n\n\nThe Kingdom of Serbs, Croats and Slovenes\n1\n\n\nVietnam\n1\n\n\nNigeria\n1\n\n\nFiji\n1\n\n\nUnited Kingdom\n1\n\n\nPapua New Guinea\n1\n\n\nAfghanistan\n1\n\n\nCeylon\n1\n\n\nHungary\n1\n\n\nPoland\n1\n\n\nCyprus\n1\n\n\nTurkey\n1\n\n\nChile\n1\n\n\nJapan\n1\n\n\nMalta\n1",
+    "crumbs": [
+      "Home",
+      "Hansard",
+      "Parliamentarians and parties"
+    ]
+  },
+  {
+    "objectID": "hansard/parliamentarians.html#occupations",
+    "href": "hansard/parliamentarians.html#occupations",
+    "title": "Parliamentarians and parties",
+    "section": "Occupations",
+    "text": "Occupations\n\n\nCode\nnumber_with_occupations = df.loc[(df[\"Occupations\"].str.len() &gt; 0) | (df[\"SecondaryOccupations\"].str.len() &gt; 0)].shape[0]\n\n\nThe Parliamentary Handbook records information about the occupations of members in the Occupations and SecondaryOccupations fields. However, not all members have occupations recorded. Currently 87% of member records include information about occupations.\nHere’s a word cloud generated from the contents of both fields.\n\n\nCode\nfrom wordcloud import WordCloud\n\noccupations = []\nfor field in [\"Occupations\", \"SecondaryOccupations\"]:\n    # Flatten nested lists into one list\n    occupations += [o for occs in df[field].to_list() for o in occs]\n\nwc = WordCloud(width=800, height=600).generate(\" \".join(occupations))\nwc.to_image()",
+    "crumbs": [
+      "Home",
+      "Hansard",
+      "Parliamentarians and parties"
+    ]
+  },
+  {
+    "objectID": "hansard/parliamentarians.html#political-parties",
+    "href": "hansard/parliamentarians.html#political-parties",
+    "title": "Parliamentarians and parties",
+    "section": "Political parties",
+    "text": "Political parties\nThe aggregated data lists the political parties that each parliamentarian has been a member of. We can use this to find the total number of members associated with each party. Note that parties changed names, and politicians changed parties, so a single individual might be counted multiple times.\n\n\nCode\nparty_counts = df.explode(\"RepresentedParties\")[\"RepresentedParties\"].value_counts().to_frame().reset_index()\nparty_counts.columns = [\"party\", \"number of members\"]\nparty_counts.style.format(thousands=\",\").hide()\n\n\n\n\nTable 2: Number of members per party\n\n\n\n\n\n\n\n\nparty\nnumber of members\n\n\n\n\nAustralian Labor Party\n806\n\n\nLiberal Party of Australia\n546\n\n\nNationalist Party\n145\n\n\nIndependent\n116\n\n\nAustralian Country Party\n109\n\n\nUnited Australia Party\n99\n\n\nLiberal Party (Commonwealth)\n87\n\n\nFree Trade\n59\n\n\nNational Party of Australia\n55\n\n\nThe Nationals\n52\n\n\nProtectionist Party\n51\n\n\nAnti-Socialist Party\n41\n\n\nNational Country Party\n40\n\n\nAustralian Greens\n32\n\n\nAustralian Democrats\n26\n\n\nNational Labour\n25\n\n\nLang Labor Party\n13\n\n\nPauline Hanson's One Nation\n11\n\n\nAustralian Labor Party (Anti-Communist)\n9\n\n\nAustralian Labor Party (Non-Communist)\n7\n\n\nDemocratic Labor Party\n7\n\n\nOne Nation\n6\n\n\nNick Xenophon Team\n6\n\n\nVictorian Farmers Union\n5\n\n\nIndependent Labor\n4\n\n\nLiberal Party (Union)\n4\n\n\nPalmer United Party\n4\n\n\nUnited Australia Party [2018]\n3\n\n\nFamily First\n3\n\n\nAustralian Party\n3\n\n\nNuclear Disarmament Party\n3\n\n\nCentre Alliance\n3\n\n\nLiberal Democratic Party\n3\n\n\nKatter's Australian Party\n2\n\n\nIndependent Liberal\n2\n\n\nWestern Australia Party\n2\n\n\nJacqui Lambie Network\n2\n\n\nLiberal and Country Party\n2\n\n\nFarmers and Settlers Union\n2\n\n\nUnite Australia Party (John Siddons Group)\n2\n\n\nCommunity Strong Australia\n2\n\n\nAustralian Conservatives\n1\n\n\nChristian Democratic Party\n1\n\n\nQueensland Labor Party\n1\n\n\nMajority Labor\n1\n\n\nLiberal Movement\n1\n\n\nNational Liberal Party\n1\n\n\nTasmanian Independent Senator Brian Harradine Group\n1\n\n\nDerryn Hinch's Justice Party\n1\n\n\nIndependent National(ist)\n1\n\n\nGlenn Lazarus Team\n1\n\n\nAustralian Progressive Alliance\n1\n\n\nAustralian Motoring Enthusiast Party\n1\n\n\nAustralia's Voice\n1\n\n\nGerard Rennick People First\n1\n\n\nProgress Party\n1\n\n\nCountry Progress Party\n1\n\n\nAustralia Party\n1\n\n\nUnited Country Party\n1\n\n\n\n\n\n\n\n\nThe data also lists the parties associated with each period of a member’s parliamentary service. We can use this to aggregate the party counts by parliament and observe changes in the political make up of the parliament over time – for example the rise of the two party system. Once again, if a member changed parties, or belonged to a party that changed its name within a the period of a parliament, they could be counted multiple times.\n\n\nCode\ndef get_parties_parliaments(row):\n    services = row[\"PartyParliamentaryService\"]\n    for service in services:\n        dates = [service[\"DateStart\"], service[\"DateEnd\"]]\n        if is_in_range(dates, row[\"RepresentedParliaments\"]):\n            parties = [p[\"Value\"] for p in service[\"SecondaryService\"]]\n            return list(set(parties))\n\ndf_parls[\"parties\"] = df_parls.apply(get_parties_parliaments, axis=1)\ndf_parls_parties = df_parls.explode(\"parties\")\nparty_counts = df_parls_parties.value_counts([\"RepresentedParliaments\", \"parties\"]).to_frame().reset_index()\n\nalt.Chart(party_counts).mark_bar().encode(\n    x=alt.X(\"RepresentedParliaments:O\").title(\"parliament number\"),\n    y=alt.Y(\"count:Q\").title(\"number of members\").stack(\"normalize\"),\n    color=alt.Color(\"parties:N\", sort=alt.EncodingSortField('count', op='mean', order='descending')).scale(scheme=\"category20\"),\n    tooltip=[alt.Tooltip(\"RepresentedParliaments:O\", title=\"parliament\"), alt.Tooltip(\"count:Q\", title=\"number of members\"), alt.Tooltip(\"parties\", title=\"party\")]\n).properties(width=\"container\", height=500, padding=20)\n\n\n\n\n\n\n\n\n\n\nFigure 5: Number of members per party in each parliament",
+    "crumbs": [
+      "Home",
+      "Hansard",
+      "Parliamentarians and parties"
+    ]
+  },
+  {
+    "objectID": "hansard/how-to/create-a-list-of-governments.html",
+    "href": "hansard/how-to/create-a-list-of-governments.html",
+    "title": "Create a list of governments",
+    "section": "",
+    "text": "The Parliamentary Handbook API has lists of Prime Ministers and Ministries, but not lists of governments – ie the combination of a particular PM leading a particular party in government for an unbroken period of time. This notebook demonstrates how to generate such a list from the PMs and Ministries data.\nFor a similar approach that finds Ministries by date see HOW TO: Find the Prime Minister and Ministry on a particular date.\nimport datetime\n\nimport pandas as pd\nimport requests\ndf_min = pd.read_json(\n    \"https://handbookapi.aph.gov.au/api/StatisticalInformation/Ministries\",\n    convert_dates=[\"DateStart\", \"DateEnd\"],\n)\n\ndf_min[\"parties\"] = df_min.apply(\n    lambda x: \" | \".join(sorted([p[\"Name\"] for p in x[\"Parties\"]])), axis=1\n)\ndf_min[\"party\"] = df_min.apply(\n    lambda x: \"Labor\" if \"Australian Labor Party\" in x[\"parties\"] else \"Non-Labor\",\n    axis=1,\n)\npm_data = requests.get(\n    \"https://handbookapi.aph.gov.au/api/HistoricalInformation/PrimeMinisters\"\n).json()\npms = {pm[\"Phid\"]: pm for pm in pm_data}\ngovernments = []\ncurrent_pm = \"\"\ncurrent_party = \"\"\ncurrent_end = \"\"\n\n# Loop through the ministries, saving a 'government' when either the PM or party changes\nfor mini in df_min.sort_values(\"Id\", ascending=True).itertuples():\n    # Check is either PM or party has changed\n    if mini.LeaderPHID != current_pm or mini.party != current_party:\n        # Set the end date of the previous government\n        if current_end:\n            governments[-1][\"end_date\"] = current_end\n        # Save the new government details\n        governments.append(\n            {\n                \"phid\": mini.LeaderPHID,\n                \"pm\": pms[mini.LeaderPHID][\"DisplayName\"],\n                \"party\": mini.party,\n                \"start_date\": mini.DateStart.date().isoformat(),\n                \n            }\n        )\n    # Update values\n    current_end = mini.DateEnd.date().isoformat()\n    current_party = mini.party\n    current_pm = mini.LeaderPHID\ndf_govs = pd.DataFrame(governments)\ndf_govs.head()\n\n\n\n\n\n\n\n\nphid\npm\nparty\nstart_date\nend_date\n\n\n\n\n0\n009LR\nBARTON, the Rt. Hon. Sir Edmund, GCMG, KC\nNon-Labor\n1901-01-01\n1903-09-24\n\n\n1\n009MD\nDEAKIN, the Hon. Alfred\nNon-Labor\n1903-09-24\n1904-04-27\n\n\n2\nF4R\nWATSON, the Hon. John (Chris) Christian\nLabor\n1904-04-27\n1904-08-18\n\n\n3\nF4P\nREID, the Rt. Hon. Sir George Houstoun, GCB, G...\nNon-Labor\n1904-08-18\n1905-07-05\n\n\n4\n009MD\nDEAKIN, the Hon. Alfred\nNon-Labor\n1905-07-05\n1908-11-13\ndf_govs.to_csv(\"governments.csv\", index=False)",
     "crumbs": [
       "Home",
       "Hansard",
       "How to",
-      "Find the Prime Minister and Ministry on a particular date"
+      "Create a list of governments"
+    ]
+  },
+  {
+    "objectID": "hansard/how-to/create-a-list-of-governments.html#list-governments-showing-number-of-days-in-office",
+    "href": "hansard/how-to/create-a-list-of-governments.html#list-governments-showing-number-of-days-in-office",
+    "title": "Create a list of governments",
+    "section": "List governments showing number of days in office",
+    "text": "List governments showing number of days in office\n\n# Make sure dates are datetime objects\ndf_govs[\"start_date\"] = pd.to_datetime(df_govs[\"start_date\"])\ndf_govs[\"end_date\"] = pd.to_datetime(df_govs[\"end_date\"])\n\n# The current gov will be missing an end date, fill with today's date\ndf_govs.fillna({\"end_date\": datetime.datetime.now()}, inplace=True)\n\n# Calculate time delta\ndf_govs[\"days_in_office\"] = df_govs[\"end_date\"] - df_govs[\"start_date\"]\n\n# Convert time delta to days\ndf_govs[\"days_in_office\"] = df_govs[\"days_in_office\"].dt.days\n\n# Style and display the dataframe, including a built-in bar chart\ndf_govs.style.bar(subset=[\"days_in_office\"], color=\"#d65f5f\").format(\n    {\"start_date\": \"{:%Y-%m-%d}\", \"end_date\": \"{:%Y-%m-%d}\", \"days_in_office\": \"{:,}\"}\n).hide()\n\n\n\n\n\n\n\n\n\n\nphid\npm\nparty\nstart_date\nend_date\ndays_in_office\n\n\n\n\n009LR\nBARTON, the Rt. Hon. Sir Edmund, GCMG, KC\nNon-Labor\n1901-01-01\n1903-09-24\n996\n\n\n009MD\nDEAKIN, the Hon. Alfred\nNon-Labor\n1903-09-24\n1904-04-27\n216\n\n\nF4R\nWATSON, the Hon. John (Chris) Christian\nLabor\n1904-04-27\n1904-08-18\n113\n\n\nF4P\nREID, the Rt. Hon. Sir George Houstoun, GCB, GCMG, KC\nNon-Labor\n1904-08-18\n1905-07-05\n321\n\n\n009MD\nDEAKIN, the Hon. Alfred\nNon-Labor\n1905-07-05\n1908-11-13\n1,227\n\n\nF4N\nFISHER, the Rt. Hon. Andrew\nLabor\n1908-11-13\n1909-06-02\n201\n\n\n009MD\nDEAKIN, the Hon. Alfred\nNon-Labor\n1909-06-02\n1910-04-29\n331\n\n\nF4N\nFISHER, the Rt. Hon. Andrew\nLabor\n1910-04-29\n1913-06-24\n1,152\n\n\nF4S\nCOOK, the Rt. Hon. Sir Joseph, GCMG\nNon-Labor\n1913-06-24\n1914-09-17\n450\n\n\nF4N\nFISHER, the Rt. Hon. Andrew\nLabor\n1914-09-17\n1915-10-27\n405\n\n\nDQC\nHUGHES, the Rt. Hon. William (Billy) Morris, CH QC\nLabor\n1915-10-27\n1916-11-14\n384\n\n\nDQC\nHUGHES, the Rt. Hon. William (Billy) Morris, CH QC\nNon-Labor\n1916-11-14\n1923-02-09\n2,278\n\n\nF4B\nBRUCE, the Rt. Hon. Stanley Melbourne, CH, MC\nNon-Labor\n1923-02-09\n1929-10-22\n2,447\n\n\nF4Q\nSCULLIN, the Rt. Hon. James Henry\nLabor\n1929-10-22\n1932-01-06\n806\n\n\nF4O\nLYONS, the Rt. Hon. Joseph Aloysius, CH\nNon-Labor\n1932-01-06\n1939-04-07\n2,648\n\n\nC7E\nPAGE, the Rt. Hon. Sir Earle Christmas Grafton, GCMG, CH\nNon-Labor\n1939-04-07\n1939-04-26\n19\n\n\nN76\nMENZIES, the Rt. Hon. Sir Robert Gordon, KT, CH, QC\nNon-Labor\n1939-04-26\n1941-08-29\n856\n\n\nF4T\nFADDEN, the Rt. Hon. Sir Arthur William, KCMG\nNon-Labor\n1941-08-29\n1941-10-07\n39\n\n\n009FQ\nCURTIN, the Rt. Hon. John\nLabor\n1941-10-07\n1945-07-06\n1,368\n\n\nF4U\nFORDE, the Rt. Hon. Francis Michael\nLabor\n1945-07-06\n1945-07-13\n7\n\n\nA48\nCHIFLEY, the Hon. Joseph (Ben) Benedict\nLabor\n1945-07-13\n1949-12-19\n1,620\n\n\nN76\nMENZIES, the Rt. Hon. Sir Robert Gordon, KT, CH, QC\nNon-Labor\n1949-12-19\n1966-01-26\n5,882\n\n\n009MC\nHOLT, the Rt. Hon. Harold Edward, CH\nNon-Labor\n1966-01-26\n1967-12-19\n692\n\n\n009MB\nMcEWEN, the Rt. Hon. John, GCMG, CH\nNon-Labor\n1967-12-19\n1968-01-10\n22\n\n\nKH5\nGORTON, the Rt. Hon. John Grey, GCMG, AC, CH\nNon-Labor\n1968-01-10\n1971-03-10\n1,155\n\n\n009MA\nMcMAHON, the Rt. Hon. Sir William (Billy), GCMG, CH\nNon-Labor\n1971-03-10\n1972-12-05\n636\n\n\n6U4\nWHITLAM, the Hon. Edward (Gough) Gough, AC, QC\nLabor\n1972-12-05\n1975-11-11\n1,071\n\n\nQS4\nFRASER, the Rt Hon. John Malcolm, CH, AC\nNon-Labor\n1975-11-11\n1983-03-11\n2,677\n\n\nYD4\nHAWKE, the Hon. Robert James Lee, AC\nLabor\n1983-03-11\n1991-12-20\n3,206\n\n\nNH4\nKEATING, the Hon. Paul John\nLabor\n1991-12-20\n1996-03-11\n1,543\n\n\nZD4\nHOWARD, the Hon. John Winston, AC\nNon-Labor\n1996-03-11\n2007-12-03\n4,284\n\n\n83T\nRUDD, the Hon. Dr Kevin Michael, AC\nLabor\n2007-12-03\n2010-06-24\n934\n\n\n83L\nGILLARD, the Hon. Julia Eileen AC\nLabor\n2010-06-24\n2013-06-27\n1,099\n\n\n83T\nRUDD, the Hon. Dr Kevin Michael, AC\nLabor\n2013-06-27\n2013-09-18\n83\n\n\nEZ5\nABBOTT, the Hon. Anthony (Tony) John AC\nNon-Labor\n2013-09-18\n2015-09-15\n727\n\n\n885\nTURNBULL, the Hon. Malcolm Bligh, AC\nNon-Labor\n2015-09-15\n2018-08-24\n1,074\n\n\nE3L\nMORRISON, the Hon. Scott John AC\nNon-Labor\n2018-08-24\n2022-05-23\n1,368\n\n\nR36\nALBANESE, the Hon. Anthony Norman\nLabor\n2022-05-23\n2026-10-29\n1,620\n\n\n\n\n\nFigure 1: List of governments showing days in office",
+    "crumbs": [
+      "Home",
+      "Hansard",
+      "How to",
+      "Create a list of governments"
     ]
   },
   {
     "objectID": "hansard/hansard-contents.html",
     "href": "hansard/hansard-contents.html",
-    "title": "Contents of Hansard",
+    "title": "Hansard content and context",
     "section": "",
-    "text": "An overview of what Hansard is, how it’s created, and what it contains.",
+    "text": "An overview of what Hansard is, how it’s created, and what it contains.\nHansard, together with the Votes and Proceedings of the House of Representatives and the Journals of the Senate, documents the business of the Commonwealth parliament – what it does, and how it does it. The way this business is conducted is determined by a range of conventions, procedures and practices that have evolved over time. These are documented in standing orders, and in guides such as House of Representatives Practice and Australian Senate Practice. To understand the content of Hansard, you need to be aware of how this context changes.\nFor example, there is a long-standing convention for the members of one house to refer to the other house as ‘another place’, rather than by its name. Early editions of JR Odger’s Australian Senate Practice noted:\nBut this quaint gesture towards Australia’s parliamentary heritage also provided a workaround to longstanding prohibitions on referring directly to the work of the other house. In 1970, the Standing Orders Committee of the House of Representatives examined the purpose of these rules, suggesting that they :\nHowever, the introduction of daily Hansard in 1955 made it easy for members to keep abreast of developments in the other house, and as these prohibitions became less relevant they were relaxed and finally removed from standing orders. Nonetheless, the tradition lives on and you’ll still see references to ‘another place’ in Hansard.",
     "crumbs": [
       "Home",
       "Hansard",
-      "Contents of Hansard"
+      "Hansard content and context"
     ]
   },
   {
-    "objectID": "inquiries/federal-royal-commissions.html",
-    "href": "inquiries/federal-royal-commissions.html",
-    "title": "Royal Commissions",
+    "objectID": "hansard/hansard-contents.html#time-limits-on-speeches",
+    "href": "hansard/hansard-contents.html#time-limits-on-speeches",
+    "title": "Hansard content and context",
+    "section": "Time limits on speeches",
+    "text": "Time limits on speeches",
+    "crumbs": [
+      "Home",
+      "Hansard",
+      "Hansard content and context"
+    ]
+  },
+  {
+    "objectID": "hansard/hansard-contents.html#gags-and-guillotines",
+    "href": "hansard/hansard-contents.html#gags-and-guillotines",
+    "title": "Hansard content and context",
+    "section": "Gags and guillotines",
+    "text": "Gags and guillotines",
+    "crumbs": [
+      "Home",
+      "Hansard",
+      "Hansard content and context"
+    ]
+  },
+  {
+    "objectID": "hansard/hansard-contents.html#reading-speeches",
+    "href": "hansard/hansard-contents.html#reading-speeches",
+    "title": "Hansard content and context",
+    "section": "Reading speeches",
+    "text": "Reading speeches",
+    "crumbs": [
+      "Home",
+      "Hansard",
+      "Hansard content and context"
+    ]
+  },
+  {
+    "objectID": "hansard/hansard-contents.html#footnotes",
+    "href": "hansard/hansard-contents.html#footnotes",
+    "title": "Hansard content and context",
+    "section": "Footnotes",
+    "text": "Footnotes\n\n\nOdgers, J. R. Australian Senate Practice. 1st ed. Parliament of the Commonwealth of Australia, 1953. https://parlinfo.aph.gov.au/parlInfo/download/publications/tabledpapers/HPP032016010817/upload_pdf/HPP032016010817.pdf;fileType=application%2Fpdf#search=%22time%20limit%22, p. 51.↩︎\nHouse of Representatives. REPORT FROM THE STANDING ORDERS COMMITTEE Together with RECOMMENDATIONS. PARLIAMENT OF THE COMMONWEALTH OF AUSTRALIA, 1970. https://parlinfo.aph.gov.au/parlInfo/download/publications/tabledpapers/HPP032016005865_8/upload_pdf/HPP032016005865_8.pdf;fileType=application%2Fpdf#search=%22another%20place%20%201970s%201970%22, p. 2.↩︎",
+    "crumbs": [
+      "Home",
+      "Hansard",
+      "Hansard content and context"
+    ]
+  },
+  {
+    "objectID": "about.html",
+    "href": "about.html",
+    "title": "About this site",
     "section": "",
-    "text": "Code\nimport textwrap\n\nimport altair as alt\nimport pandas as pd\nThe Australian Parliamentary Handbook includes a searchable list of Royal Commissions with links to their final reports and responses by the government."
+    "text": "This site was created by the Reusable and Accessible Public Interest Documents (RAPID-CDL) project, part of ARDC’s Community Data Lab. The RAPID-CDL project aims to make public interest documents such as parliamentary proceedings, inquiry submissions, hearing transcripts, and ministerial records more accessible and usable for researchers across Australia.",
+    "crumbs": [
+      "Home",
+      "About this site"
+    ]
   },
   {
-    "objectID": "inquiries/federal-royal-commissions.html#lengths-of-royal-commissions",
-    "href": "inquiries/federal-royal-commissions.html#lengths-of-royal-commissions",
-    "title": "Royal Commissions",
-    "section": "Lengths of Royal Commissions",
-    "text": "Lengths of Royal Commissions\nUsing the Handbook API you can determine the length of each Royal Commission based on the time elapsed between the Letters Patent establishing the Royal Commission, and the date of its final report.\n\n\nCode\ndf_rc = pd.read_json(\n    \"https://handbookapi.aph.gov.au/api/RoyalCommissions/RoyalCommissions\",\n    convert_dates=[\"DateLettersPatent\", \"DateFinalReportPresented\"],\n)\ndf_rc[\"days\"] = (df_rc[\"DateFinalReportPresented\"] - df_rc[\"DateLettersPatent\"]).dt.days\n# Wrap the text of long RC names for use in chart labels\ndf_rc[\"label\"] = df_rc.apply(\n    lambda x: textwrap.wrap(f\"{x[\"Title\"]} ({x[\"DateLettersPatent\"].year})\", 80), axis=1\n)\n\nslowest = df_rc.sort_values(\"days\", ascending=False)[:10]\nfastest = df_rc.sort_values(\"days\", ascending=True)[:10]\nchart_base = (\n    alt.Chart()\n    .mark_bar()\n    .encode(\n        y=alt.Y(\"label:N\")\n        .axis(labelLimit=0, labelBaseline=\"bottom\")\n        .sort(\"-x\")\n        .title(None),\n        x=alt.X(\"days:Q\")\n        .scale(domain=(0, 1800))\n        .title(\"number of days between letters patent and final report\"),\n        tooltip=[alt.Tooltip(\"label:N\", title=\"name\"), alt.Tooltip(\"days:Q\", format=\",\")]\n    )\n    .properties(width=\"container\", height=alt.Step(30), padding=20)\n)\n\nchart_slowest = chart_base.copy()\nchart_slowest.data = slowest\n\nchart_fastest = chart_base.copy()\nchart_fastest.data = fastest\ndisplay(chart_slowest, chart_fastest)\n\n\n\n\n\n\n\n\n\n\n\n\n\n(a) Ten slowest\n\n\n\n\n\n\n\n\n\n\n\n\n(b) Ten fastest\n\n\n\n\n\nFigure 1: Time taken by Royal Commissions"
+    "objectID": "contributing/contributing.html",
+    "href": "contributing/contributing.html",
+    "title": "Contributing content",
+    "section": "",
+    "text": "This site is built using Quarto. Quarto takes a collection of Markdown files and Jupyter notebooks and renders them as a static HTML site. The Jupyter notebooks can include code cells that are executed to generate tables, visualisations and other outputs.",
+    "crumbs": [
+      "Home",
+      "Contributing",
+      "Contributing content"
+    ]
   },
   {
-    "objectID": "inquiries/federal-royal-commissions.html#number-of-royal-commissions-by-year-and-party",
-    "href": "inquiries/federal-royal-commissions.html#number-of-royal-commissions-by-year-and-party",
-    "title": "Royal Commissions",
-    "section": "Number of Royal Commissions by year and party",
-    "text": "Number of Royal Commissions by year and party\n\n\nCode\ndef find_party_by_date(df, date):\n    govs = df.loc[(df[\"start_date\"] &lt;= date) & (df[\"end_date\"] &gt;= date)]\n    if not govs.empty:\n        return govs.iloc[0].to_dict()[\"party\"]\n\ndf_gov = pd.read_csv(\"https://gist.github.com/wragge/bc74a0366faf41c89b31d505da7c56a4/raw/3d49b65ad238bd5c1c806234068d743df5305ef0/australian-federal-governments.csv\", parse_dates=[\"start_date\", \"end_date\"])\n\ndf_rc[\"party\"] = df_rc[\"DateLettersPatent\"].apply(\n    lambda x: find_party_by_date(df_gov, x)\n)\n\nalt.Chart(df_rc).mark_bar().encode(\n    x=\"year(DateLettersPatent):T\", y=\"count():Q\", color=\"party:N\"\n).properties(width=\"container\")"
+    "objectID": "contributing/contributing.html#quarto",
+    "href": "contributing/contributing.html#quarto",
+    "title": "Contributing content",
+    "section": "",
+    "text": "This site is built using Quarto. Quarto takes a collection of Markdown files and Jupyter notebooks and renders them as a static HTML site. The Jupyter notebooks can include code cells that are executed to generate tables, visualisations and other outputs.",
+    "crumbs": [
+      "Home",
+      "Contributing",
+      "Contributing content"
+    ]
+  },
+  {
+    "objectID": "contributing/contributing.html#setting-up-a-local-development-environment",
+    "href": "contributing/contributing.html#setting-up-a-local-development-environment",
+    "title": "Contributing content",
+    "section": "Setting up a local development environment",
+    "text": "Setting up a local development environment\nIf you want to contribute new notebooks/sections to the data guide you should set up a local development environment:\n\ninstall Quarto\ncreate a fork of this Github repository\ngit clone your forked repository\ncreate a Python virtual environment\ninstall the Python requirements\ncreate/edit notebooks in Jupyter Lab\npreview using Quarto\npush changes back to the repository\n\n\nCreate a fork of the Data Guide repository\nIf you don’t have permission to write directly to the rapid-data-guide you’ll need to create your own fork.\nGo to the RAPID Data Guide repository in GitHub and click on the Fork button. Then in the pop-up click Create fork.\nThere’s more information about forking in the GitHub documentation.\n\n\nClone the rapid-data-guide repository\nIf you have permission to write to the rapid-data-guide repository, you can clone it directly, otherwise you need to clone your forked copy.\nGo to your newly-forked repository, click on the Code button and copy the web url. Then from the command line run:\ngit clone &lt;web url of your fork&gt;\nThere’s more information on cloning a repository in the GitHub documentation.\n\n\nCreate a Python virtual environment\nThere are a number of different tools and methods used to create Python virtual environments. I mostly use pyenv to manage different Python versions and pyenv-virtualenv to create virtual environments. Assuming you’ve installed both of these, and used pyenv to install Python 3.12, you can create and activate a virtual environment like this:\ncd rapid-data-guide\npyenv virtualenv 3.12 rapid-data-guide\npyenv local rapid-data-guide\nOnce this is done, the virtual environment will be automatically activated anytime you enter the rapid-data-guide directory.\n\n\nInstall requirements\nYou can install the current set of pinned requirements using pip:\npip install -r requirements.txt\nIf you’re creating new notebooks, you might want to add additional Python packages. In this case you’ll need to update the requirements.in and requirements.txt files. I use pip-tools to manage dependencies and generate the requirements.txt file. First, edit requirements.in to add the new package name/s. Then generate the requirements.txt file by running:\npip-compile requirements.in\nYou can also use pip-tools to install packages:\npip-sync requirements.txt\nMake sure you include the updated requirements files when you push your changes back to the GitHub repository.\n\n\nCreate/edit notebooks\nBefore you start making changes, it’s a good idea to create a new git branch to work in, for example:\ngit checkout -b my-new-notebook\nThen start Jupyter Lab with:\njupyter lab\nSee the author guide for some hints and tips.\nAlternatively, you can create pages using Markdown.\n\n\nPreview using Quarto\nTo preview the rendered site, run:\nquarto preview\nThis will automatically update as you make changes to the files. If your changes aren’t showing up, or you’re getting strange errors, try stopping the preview with Ctrl-CCtrl-C and then restarting.\n\n\nAdding your changes to the repository\nOnce you’ve made your changes, you need to commit them.\ngit add .\ngit commit -m \"Add my new notebook\"\nThen you can push your updated branch back to Github:\ngit push origin my-new-notebook\n\n\nCreating a pull request\nYou can’t directly make changes to the main branch of the repository. To submit your additions for approval, you need to create a pull request.\nIf you have permission to write to the RAPID Data Guide repository, click on the ‘Pull requests’ tab and create a pull request from the branch you just added.\nIf you’re working in a forked version of the repository, click on the ‘Pull requests’ tab of the forked repository and create a pull request from your new branch.\nThere’s more information on creating a pull request in the GitHub documentation..\nOnce the pull requests has been reviewed and approved, it’ll be merged into the main repository.",
+    "crumbs": [
+      "Home",
+      "Contributing",
+      "Contributing content"
+    ]
+  },
+  {
+    "objectID": "contributing/contributing.html#sec-dev-prod-sites",
+    "href": "contributing/contributing.html#sec-dev-prod-sites",
+    "title": "Contributing content",
+    "section": "Production and development sites",
+    "text": "Production and development sites\nThe development version of the data guide includes all the ‘draft’ pages and is intended for collaboration, review, and testing. It’s generated by a GitHub action when changes are pushed to the main branch of the repository. It’s available on GitHub pages: https://rapid-community-data-lab.github.io/rapid-data-guide/.\nThe production version will exclude all draft content and be the public version of the site. It will be uploaded a RAPID-CDL web server and be available under the RAPID domain. It should have a new version number and hopefully be automatically uploaded to Zenodo, generating a new DOI.\nThe two versions are generated using Quarto profiles.\n\nProfiles\nTwo profiles are defined dev and prod. The dev profile is the default, it displays all draft pages and includes a warning on the home page that this is the development site. The prod profile removes any draft pages from the site.\nYou can specify which profile to use by adding the --profile parameter to the quarto preview, quarto render or quarto publish commands. For example to see what the prod site will look like, enter quarto preview --profile prod at the command line.\nYou can also use the profiles to selectively include/exclude markdown content. For example the homepage dev site warning is wrapped in a .content-visible when-profile=\"dev\" block:\n:::: {.content-visible when-profile=\"dev\"}\n::: {.callout-warning}\nThis is a development version of the site and is not intended for public use.\n:::\n::::",
+    "crumbs": [
+      "Home",
+      "Contributing",
+      "Contributing content"
+    ]
   },
   {
     "objectID": "inquiries/inquiries-intro.html",
